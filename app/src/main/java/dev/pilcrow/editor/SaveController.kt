@@ -59,6 +59,12 @@ class SaveController(
 
     val isDirty: Boolean get() = text != savedText
 
+    /** True when the file holds the text and no question is open: the only state in which the note may be replaced. */
+    val isSettled: Boolean get() = state == SaveState.SAVED && !isDirty
+
+    /** The fingerprint of the file version the text is being typed on. */
+    fun baseHash(): String = hashOf(knownBytes)
+
     fun currentText(): String = text
 
     fun open(uri: String, name: String, bytes: ByteArray, meta: DocMeta, eol: Eol, bom: Boolean) {
@@ -128,6 +134,18 @@ class SaveController(
         }
     }
 
+    /**
+     * The file as another device left it, when nothing typed here waits to be saved. Null while the file is still
+     * the version this controller knows, and whenever there is text of the user's to protect: the next save asks then.
+     */
+    fun newerVersion(): Resolution.Reload? {
+        if (!isSettled) return null
+        val now = store.meta(uri)
+        if (sameAsKnown(now)) return null
+        val current = store.read(uri)
+        return if (current.contentEquals(knownBytes)) null else Resolution.Reload(current, now)
+    }
+
     private fun save(guard: Boolean) {
         pending = null
         if (!isDirty) return
@@ -170,14 +188,15 @@ class SaveController(
         // After a write of our own went wrong the file can hold anything from nothing to all of it.
         // That is our doing, not another device's: write again rather than ask.
         if (ownWriteInDoubt) return false
-        val now = store.meta(uri)
-        val sameMeta = now.size != null && now.lastModified != null &&
-            now.size == knownMeta.size && now.lastModified == knownMeta.lastModified
-        if (sameMeta) return false
+        if (sameAsKnown(store.meta(uri))) return false
         // Metadata moved or is not reported: only the content can tell.
         val current = store.read(uri)
         return !current.contentEquals(knownBytes) && !(attempted?.let { current.contentEquals(it) } ?: false)
     }
+
+    /** True when size and time are both reported and are those of the version this controller knows. */
+    private fun sameAsKnown(now: DocMeta): Boolean =
+        now.size != null && now.lastModified != null && now.size == knownMeta.size && now.lastModified == knownMeta.lastModified
 
     private fun cancelPending() {
         pending?.cancel()

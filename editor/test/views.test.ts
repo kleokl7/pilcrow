@@ -14,7 +14,7 @@ function setup() {
 }
 
 const doc = (kind: "html" | "svg" | "csv", name: string, text: string): NativeEvent => ({
-  type: "document", token: "t1", name, kind, text, readOnly: false, notice: null, draftOfferAt: null,
+  type: "document", token: "t1", name, kind, place: "Drive", text, readOnly: false, notice: null, draftOfferAt: null, cursor: 0, top: 0,
 });
 const viewOf = (root: HTMLElement) => (root.querySelector(".cm-editor") as unknown as { pilcrowView: import("@codemirror/view").EditorView }).pilcrowView;
 const showing = (root: HTMLElement) => root.querySelector(".pc-editor-screen")!.classList.contains("pc-viewing");
@@ -122,4 +122,16 @@ test("a file that cannot be drawn says so and keeps its source", async () => {
   button("Show source").click();
   expect(root.querySelector(".cm-content")!.textContent).toBe("a,b");
   spy.mockRestore();
+});
+
+test("a file shown as a table reports no position, because its text is not on screen", () => {
+  const { root, log, send, button } = setup();
+  send(doc("csv", "Trip.csv", "Item,Cost\nTent,120"));
+  button("Back").click();
+  expect(log.filter((call) => call.startsWith("setPosition"))).toEqual([]);
+  send(doc("csv", "Trip.csv", "Item,Cost\nTent,120"));
+  button("Show source").click();
+  viewOf(root).dispatch({ selection: { anchor: 4 } });
+  button("Back").click();
+  expect(log.filter((call) => call.startsWith("setPosition"))).toEqual(['setPosition("t1", 4, 0)']);
 });

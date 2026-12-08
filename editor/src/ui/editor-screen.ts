@@ -1,5 +1,5 @@
-import { openSearchPanel } from "@codemirror/search";
 import type { SaveStateName } from "../bridge";
+import { closeFind, openFind } from "../editor/find";
 import { type DocKind, type PilcrowEditor, type ViewMode, createEditor } from "../editor/setup";
 import { renderCsv } from "../views/csv";
 import { type PageView, createPageView } from "../views/page";
@@ -10,7 +10,12 @@ import { createToolbar } from "./toolbar";
 export interface EditorScreenOptions {
   name: string;
   kind: DocKind;
+  /** Where the file lives: "Drive", "This phone", or "" when unknown. */
+  place: string;
   text: string;
+  /** Where the user left the note (see PilcrowEditor.getPosition). */
+  cursor: number;
+  top: number;
   mode: ViewMode;
   lineNumbers: boolean;
   readOnly: boolean;
@@ -21,6 +26,7 @@ export interface EditorScreenOptions {
   /** Markdown only: the view the user chose, to remember. */
   onMode(mode: ViewMode): void;
   onChange(text: string): void;
+  onPosition(cursor: number, top: number): void;
   onRetry(): void;
   onDraftAnswer(restore: boolean): void;
   onOpenUrl(url: string): void;
@@ -39,12 +45,21 @@ export interface EditorScreen {
   showPage(ref: string, url: string, scripts: boolean): void;
   /** Sends a change that is still waiting. */
   flushChanges(): void;
+  /** Says where the user is in the note, so that it opens there next time. */
+  reportPosition(): void;
   find(): void;
+  /** Closes the find bar. False when it was not open. */
+  closeFind(): boolean;
   destroy(): void;
 }
 
-const STATE_TEXT: Record<SaveStateName, string> = {
-  saved: "Saved to Drive",
+/** "Saved to Drive", "Saved on this phone", or plain "Saved" when the place has no name. */
+function savedText(place: string): string {
+  if (!place) return "Saved";
+  return place === "This phone" ? "Saved on this phone" : `Saved to ${place}`;
+}
+
+const STATE_TEXT: Record<Exclude<SaveStateName, "saved">, string> = {
   saving: "Saving…",
   failed: "Not saved. Tap to retry",
   conflict: "Not saved",
@@ -57,7 +72,7 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
   const back = h("button", { type: "button", class: "pc-iconbtn", "aria-label": "Back" }, svg(ICON_BACK));
   back.addEventListener("click", opts.onBack);
 
-  const state = h("button", { type: "button", class: "pc-state" }, opts.readOnly ? "Read-only" : STATE_TEXT.saved);
+  const state = h("button", { type: "button", class: "pc-state" }, opts.readOnly ? "Read-only" : savedText(opts.place));
   let saveState: SaveStateName = "saved";
   state.addEventListener("click", () => {
     if (saveState === "failed") opts.onRetry();
@@ -100,6 +115,8 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     kind: opts.kind,
     lineNumbers: opts.lineNumbers,
     readOnly: opts.readOnly,
+    cursor: opts.cursor,
+    top: opts.top,
     onChange: opts.onChange,
     onOpenUrl: opts.onOpenUrl,
   });
@@ -161,7 +178,7 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     editor,
     setSaveState(next) {
       saveState = next;
-      state.textContent = STATE_TEXT[next];
+      state.textContent = next === "saved" ? savedText(opts.place) : STATE_TEXT[next];
       state.classList.toggle("unsaved", next === "failed" || next === "conflict");
     },
     toggleMode,
@@ -173,11 +190,18 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
       if (page && viewing && ref === `p${pageRef}`) page.show(url, scripts);
     },
     flushChanges: () => editor.flush(),
+    reportPosition() {
+      // A page, picture or table hides the text: there is no place in it to report, and the one noted before stays.
+      if (viewing) return;
+      const { cursor, top } = editor.getPosition();
+      opts.onPosition(cursor, top);
+    },
     find() {
       // Search works on the text, so the page, picture or table gives way to the source.
       if (viewing) setViewing(false);
-      openSearchPanel(editor.view);
+      openFind(editor.view);
     },
+    closeFind: () => closeFind(editor.view),
     destroy: () => editor.destroy(),
   };
 }

@@ -28,6 +28,13 @@ edit that file. Saving writes back to the same file. There is no copy, no import
 - **Shows HTML, SVG and CSV files too.** An HTML file opens as a web page, an SVG as a
   picture and a CSV as a table. The ¶ button shows the source, which you edit and save like
   any note, with line numbers if you like. Links on a page open in your browser.
+- **Find and replace.** "Find in note" in the ⋮ menu opens a bar that goes to the first match as
+  you type, counts the matches and steps through them. A second row replaces one match or all.
+- **A bar of formatting buttons above the keyboard,** which scrolls sideways: heading, bold,
+  italic, checkbox, lists, indent, link, quote, code, strikethrough, undo and redo. With a
+  keyboard connected, Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+K and Ctrl+F work too, and Tab moves a
+  list item in.
+- **Opens a note where you left it,** at the same line and with the cursor in the same place.
 - **Line numbers, if you want them.** Turn them on in the ⋮ menu. They sit in the left margin
   in both views and count lines the way the file does.
 - **Understands the Markdown people write in Obsidian.** Headings, lists, task lists,
@@ -38,6 +45,8 @@ edit that file. Saving writes back to the same file. There is no copy, no import
 - **Works hard not to lose text.** Every change goes to a local draft at once and is saved
   to the file two seconds later. Each save is read back to check it arrived. If the file
   changed on another device while you had it open, Pilcrow asks before it writes anything.
+  When you come back to a note that changed elsewhere and you have nothing unsaved, Pilcrow
+  loads the new version and tells you.
 - **No account, no analytics, no ads.** Your storage provider does the syncing, as it
   already does. The app's own screens load nothing from the internet. Only an HTML page you
   open may, as it would in a browser: its styles, scripts and pictures.
@@ -62,11 +71,12 @@ A web page you open runs its scripts, so Pilcrow keeps it apart from everything 
 
 ## Status
 
-Pilcrow is at **0.1.1**, and it is young. The editor, the save logic and the page sandbox
-are covered by 225 automated tests. The 0.1.0 release build was run on an Android 16
+Pilcrow is at **0.2.0**, and it is young. The editor, the save logic and the page sandbox
+are covered by 293 automated tests, which run on GitHub for every change. The 0.1.0 release build was run on an Android 16
 emulator: it opened a local note, saved typed text and a ticked checkbox back to the file, and
 switched views. Testing on real phones against Google Drive has only just started, and the
-HTML, SVG and CSV views of 0.1.1 are the newest part. What changed is in the
+find bar, the reload of a note changed elsewhere and the remembered position of 0.2.0 are the
+newest part. What changed is in the
 [changelog](CHANGELOG.md).
 
 Until it has more hours behind it, try it on notes you have a backup of, and please
@@ -83,7 +93,7 @@ Known limits in this version:
 
 ## Install
 
-Download `pilcrow-0.1.1.apk` from the [latest release](../../releases/latest) and open it on
+Download `pilcrow-0.2.0.apk` from the [latest release](../../releases/latest) and open it on
 the phone. Android asks once for permission to install from that source. Pilcrow needs
 Android 10 or newer.
 

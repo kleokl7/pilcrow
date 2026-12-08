@@ -64,6 +64,9 @@ class BridgeTest {
         assertFalse(bridge.receive(message("openRecent", 42)))
         assertFalse(bridge.receive(message("setLineNumbers", "yes")))
         assertFalse(bridge.receive(message("preparePage", "p1")))
+        assertFalse(bridge.receive(message("setPosition", "t1", "12", "0")))
+        assertFalse(bridge.receive(message("setPosition", "t1", 12)))
+        assertFalse(bridge.receive(message("setPosition", "t1", 1.5, 0)))
         assertEquals(0, posted)
         assertTrue(pages.isEmpty())
     }
@@ -76,7 +79,7 @@ class BridgeTest {
             "answerDraftOffer" to listOf(false), "setViewMode" to listOf("source"), "setLineNumbers" to listOf(false),
             "requestDrafts" to listOf(), "readDraft" to listOf("id"), "discardDraft" to listOf("id"),
             "copyText" to listOf("text"), "openUrl" to listOf("https://example.com/"), "exitApp" to listOf(),
-            "preparePage" to listOf("p1", "<p></p>"),
+            "preparePage" to listOf("p1", "<p></p>"), "setPosition" to listOf("t1", 12, 0),
         )
         for ((call, args) in calls) assertTrue(call, bridge.receive(message(call, *args.toTypedArray())))
     }

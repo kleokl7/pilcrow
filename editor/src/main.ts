@@ -44,7 +44,7 @@ function demoNative(): NativeApi {
   const home = () => send({ type: "home", recents });
   let opened = 0;
   const open = (text = SAMPLE_NOTE, name = "Weekly review.md", kind: DocKind = "markdown") =>
-    send({ type: "document", token: `demo${++opened}`, name, kind, text, readOnly: false, notice: null, draftOfferAt: null });
+    send({ type: "document", token: `demo${++opened}`, name, kind, place: "Drive", text, readOnly: false, notice: null, draftOfferAt: null, cursor: 0, top: 0 });
   const openFile = (id: string) => open(FILES[id].text, FILES[id].name, FILES[id].kind);
   const drafts = () => send({ type: "drafts", drafts: [{ id: "d1", name: "Content calendar.md", updatedAt: now - 20 * HOUR, saved: false }, { id: "d2", name: "Weekly review.md", updatedAt: now - 2 * HOUR, saved: true }] });
 

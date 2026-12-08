@@ -1,4 +1,4 @@
-import { type ChangeSpec, EditorSelection } from "@codemirror/state";
+import { type ChangeSpec, EditorSelection, type EditorState, type Line } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
@@ -11,22 +11,33 @@ const TASK = /^(\s*)([-*+])[ \t]+\[[ xX]\][ \t]+/;
 const ORDERED = /^(\s*)\d+[.)][ \t]+/;
 const HEADING = /^(#{1,6})[ \t]+/;
 const LIST_LINE = /^\s*([-*+]|\d+[.)])[ \t]/;
+const QUOTE = /^ {0,3}>[ \t]?/;
+const ADDRESS = /^https?:\/\/\S+$/i;
+
+/** Every line the selection touches, once each. */
+function selectedLines(state: EditorState): Line[] {
+  const lines: Line[] = [];
+  const done = new Set<number>();
+  for (const range of state.selection.ranges) {
+    for (let line = state.doc.lineAt(range.from); ; line = state.doc.line(line.number + 1)) {
+      if (!done.has(line.number)) {
+        done.add(line.number);
+        lines.push(line);
+      }
+      if (line.to >= range.to || line.number >= state.doc.lines) break;
+    }
+  }
+  return lines;
+}
 
 /** Rewrites the start of every selected line. `fn` returns the new prefix and how much old prefix it replaces. */
 function editLineStarts(view: EditorView, fn: (text: string) => { remove: number; insert: string } | null): boolean {
   const { state } = view;
   if (state.readOnly) return false;
   const changes: ChangeSpec[] = [];
-  const done = new Set<number>();
-  for (const range of state.selection.ranges) {
-    for (let line = state.doc.lineAt(range.from); ; line = state.doc.line(line.number + 1)) {
-      if (!done.has(line.number)) {
-        done.add(line.number);
-        const edit = fn(line.text);
-        if (edit && (edit.remove > 0 || edit.insert)) changes.push({ from: line.from, to: line.from + edit.remove, insert: edit.insert });
-      }
-      if (line.to >= range.to || line.number >= state.doc.lines) break;
-    }
+  for (const line of selectedLines(state)) {
+    const edit = fn(line.text);
+    if (edit && (edit.remove > 0 || edit.insert)) changes.push({ from: line.from, to: line.from + edit.remove, insert: edit.insert });
   }
   if (!changes.length) return false;
   const set = state.changes(changes);
@@ -85,6 +96,16 @@ export const outdentItem: Command = (view) =>
     return lead ? { remove: lead[0].length, insert: "" } : null;
   });
 
+/** Paragraphs ↔ quote. Lines that are quotes already stay as they are until all the selected lines are. */
+export const toggleQuote: Command = (view) => {
+  const allQuoted = selectedLines(view.state).every((line) => QUOTE.test(line.text));
+  return editLineStarts(view, (text) => {
+    const quote = QUOTE.exec(text);
+    if (allQuoted) return { remove: quote![0].length, insert: "" };
+    return quote ? null : { remove: 0, insert: "> " };
+  });
+};
+
 function toggleInline(mark: string, nodeName: string): Command {
   return (view) => {
     const { state } = view;
@@ -135,6 +156,28 @@ function toggleInline(mark: string, nodeName: string): Command {
 
 export const toggleBold = toggleInline("**", "StrongEmphasis");
 export const toggleItalic = toggleInline("*", "Emphasis");
+export const toggleCode = toggleInline("`", "InlineCode");
+export const toggleStrike = toggleInline("~~", "Strikethrough");
+
+/**
+ * Makes a link of the selection and puts the cursor on the half that is still missing: the address when words
+ * were selected, the words when an address was, and the words when nothing was.
+ */
+export const insertLink: Command = (view) => {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const range = state.selection.main;
+  const selected = state.sliceDoc(range.from, range.to);
+  const address = ADDRESS.test(selected);
+  const wordsMissing = address || !selected;
+  view.dispatch({
+    changes: { from: range.from, to: range.to, insert: address ? `[](${selected})` : `[${selected}]()` },
+    selection: EditorSelection.cursor(range.from + (wordsMissing ? 1 : selected.length + 3)),
+    userEvent: "input.format",
+    scrollIntoView: true,
+  });
+  return true;
+};
 
 /**
  * In the Formatted view a heading or quote mark is hidden, so Backspace at the first visible character

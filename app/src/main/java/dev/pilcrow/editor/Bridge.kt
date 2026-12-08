@@ -35,6 +35,7 @@ class Bridge(
     private class Args(private val array: JSONArray) {
         fun text(i: Int): String = array.opt(i) as? String ?: throw BadArgs()
         fun flag(i: Int): Boolean = array.opt(i) as? Boolean ?: throw BadArgs()
+        fun int(i: Int): Int = array.opt(i) as? Int ?: throw BadArgs()
     }
 
     private class BadArgs : Exception()
@@ -55,6 +56,7 @@ class Bridge(
             "answerDraftOffer" -> a.flag(0).let { restore -> session { answerDraftOffer(restore) } }
             "setViewMode" -> a.text(0).let { mode -> session { setViewMode(mode) } }
             "setLineNumbers" -> a.flag(0).let { on -> session { setLineNumbers(on) } }
+            "setPosition" -> Triple(a.text(0), a.int(1), a.int(2)).let { (token, cursor, top) -> session { setPosition(token, cursor, top) } }
             "requestDrafts" -> session { requestDrafts() }
             "readDraft" -> a.text(0).let { id -> session { readDraft(id) } }
             "discardDraft" -> a.text(0).let { id -> session { discardDraft(id) } }

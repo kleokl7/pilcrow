@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.0 (2026-12-08)
+
+### New
+
+- **A note follows what other devices do.** When you come back to Pilcrow and the open note was changed
+  somewhere else, Pilcrow loads the new version and says so. Before, you found out only at your next save,
+  as a question. If you have text that is not saved yet, nothing is loaded and Pilcrow still asks first.
+- **A note opens where you left it.** Pilcrow remembers the cursor and the part of the note that was on
+  screen, for the notes on the home screen.
+- **Find and replace, sized for a thumb.** "Find in note" opens a bar under the title: it goes to the first
+  match as you type, counts the matches ("2 of 7") and steps through them. The ⇄ button opens a second row
+  to replace one match or all of them. Back closes the bar.
+- **Four more buttons in the bar above the keyboard:** link, quote, code and strikethrough. The bar now
+  scrolls sideways; the half button at its right edge shows that there is more.
+- **Keyboard shortcuts**, for a keyboard connected to the phone or tablet: Ctrl+B bold, Ctrl+I italic,
+  Ctrl+E code, Ctrl+K link, Ctrl+Shift+X strikethrough, Ctrl+F find, and Tab and Shift+Tab to move a list
+  item in and out.
+
+### Changed
+
+- Pilcrow no longer says "Drive" where it does not know that. The line under the title names the place the
+  note is saved to ("Saved to Drive", "Saved on this phone", "Saved to Nextcloud"), the button on the home
+  screen is "Open a note", and the messages about lost access name no storage.
+
+### For people who build it
+
+- The tests and a debug build now run on GitHub for every push to `main` and every pull request.
+
 ## 0.1.1 (2026-11-16)
 
 ### New
