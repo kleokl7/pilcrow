@@ -1,0 +1,54 @@
+# Runs the editor tests and the Android tests, and builds the debug app, on every push to main and on every
+# pull request. The signed release build is not made here: the signing key stays off GitHub.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install the editor's packages
+        working-directory: editor
+        run: npm ci
+
+      - name: Test the editor
+        working-directory: editor
+        run: npm test && npm run typecheck
+
+      # The runner's Android SDK has its licences accepted, so Gradle fetches the platform it needs by itself.
+      - name: Test the app and build it
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Keep the debug app
+        uses: actions/upload-artifact@v7
+        with:
+          name: pilcrow-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
