@@ -280,4 +280,46 @@ class SaveControllerTest {
         assertNull(drafts.unsavedFor(uri))
         assertEquals("one\n", controller.currentText())
     }
+
+    @Test fun `a clean note reports the version another device wrote`() {
+        open()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        assertEquals("from the laptop\n", controller.newerVersion()?.let { String(it.bytes) })
+    }
+
+    @Test fun `an unchanged file is no newer version, and is not read again`() {
+        open()
+        assertNull(controller.newerVersion())
+        assertEquals(0, drive.reads)
+    }
+
+    @Test fun `a file whose timestamp alone moved is no newer version`() {
+        open()
+        drive.touch(uri, 9_000)
+        assertNull(controller.newerVersion())
+    }
+
+    @Test fun `unsaved text is never given up for a newer version`() {
+        open()
+        controller.onTextChanged("two\n")
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        assertNull(controller.newerVersion())
+    }
+
+    @Test fun `a save of our own is no newer version`() {
+        open()
+        controller.onTextChanged("two\n")
+        clock.advance(2000)
+        assertEquals(SaveState.SAVED, states.last())
+        assertEquals("two\n", text())
+        assertNull(controller.newerVersion())
+    }
+
+    @Test fun `a note that waits for a conflict answer is not reloaded under the question`() {
+        open()
+        controller.restore("one\n", baseHash = "typed on some older version")
+        assertEquals(SaveState.CONFLICT, states.last())
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        assertNull(controller.newerVersion())
+    }
 }

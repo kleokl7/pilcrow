@@ -39,8 +39,11 @@ class Session(
 
     private class Pending(val uri: String, val canWrite: Boolean, val fromPicker: Boolean)
 
-    /** A document the web side has shown. `text` is the last text of it that reached the save logic. */
-    private class Shown(val uri: String, val name: String, var text: String)
+    /**
+     * A document the web side has shown. `text` is the last text of it that reached the save logic, and `baseHash`
+     * the fingerprint of the file version that text was typed on.
+     */
+    private class Shown(val uri: String, val name: String, var text: String, val baseHash: String)
 
     private var webReady = false
     private var paused = false
@@ -48,6 +51,7 @@ class Session(
     private var openUriString: String? = null
     private var openName = ""
     private var openKind = "markdown"
+    private var openPlace = ""
     private var controller: SaveController? = null
     private var offeredDraftId: String? = null
     private var copyBytes: ByteArray? = null
@@ -61,6 +65,12 @@ class Session(
 
     /** Documents that are no longer on screen. Their editor can still deliver a last change. */
     private val retired = LinkedHashMap<String, Shown>()
+
+    /**
+     * The token of the document that a reload took off the screen, while the note it belongs to is still open.
+     * Words typed in it that arrive late go back on screen (see [putBack]).
+     */
+    private var reloadedOver: String? = null
 
     fun onWebReady() {
         webReady = true
@@ -169,7 +179,23 @@ class Session(
         val old = retired[token] ?: return
         if (old.text == text) return
         old.text = text
-        drafts.putKept(old.uri, old.name, text, baseHash = null)
+        if (token == reloadedOver && putBack(old, text)) return
+        drafts.putKept(old.uri, old.name, text, old.baseHash)
+    }
+
+    /**
+     * Words typed in the version that a reload replaced are the user's side of a conflict. They go back on screen
+     * with the question, as if the note had not been reloaded. False when the note cannot take them.
+     */
+    private fun putBack(old: Shown, text: String): Boolean {
+        val current = controller ?: return false
+        if (openUriString != old.uri) return false
+        retired[currentToken ?: ""] = Shown(old.uri, openName, current.currentText(), current.baseHash())
+        // A draft that was on offer stays under Recent drafts: its question leaves the screen with the old document.
+        offeredDraftId = null
+        emit(documentEvent(text, readOnly = false, notice = null, draftOfferAt = null))
+        current.restore(text, old.baseHash)
+        return true
     }
 
     fun closeDocument() {
@@ -218,8 +244,8 @@ class Session(
         val text = drafts.read(id) ?: return
         // A new document for the web side: the editor that showed the file is replaced, and its last
         // change, if one is still on its way, must not land on the restored text.
-        retired[currentToken ?: ""] = Shown(uri, openName, current.currentText())
-        emit(documentEvent(newToken(), openName, openKind, text, readOnly = false, notice = null, draftOfferAt = null))
+        retired[currentToken ?: ""] = Shown(uri, openName, current.currentText(), current.baseHash())
+        emit(documentEvent(text, readOnly = false, notice = null, draftOfferAt = null))
         current.restore(text, info.baseHash)
         drafts.discard(id)
     }
@@ -231,6 +257,13 @@ class Session(
 
     fun setLineNumbers(on: Boolean) {
         settings.lineNumbers = on
+    }
+
+    /** Where the user was in a note: the cursor, and the first line on screen, both as offsets into the text. */
+    fun setPosition(token: String, cursor: Int, top: Int) {
+        if (cursor < 0 || top < 0) return
+        val uri = (if (token == currentToken) openUriString else retired[token]?.uri) ?: return
+        recents.setPosition(idOf(uri), cursor, top)
     }
 
     fun requestDrafts() {
@@ -268,6 +301,7 @@ class Session(
 
     fun onResume() {
         paused = false
+        reloadIfChangedElsewhere()
     }
 
     fun onBackPressed() = emit(JSONObject().put("type", "back"))
@@ -282,9 +316,10 @@ class Session(
         val uri = openUriString
         val current = controller
         if (token != null && uri != null && current != null) {
-            retired[token] = Shown(uri, openName, current.currentText())
+            retired[token] = Shown(uri, openName, current.currentText(), current.baseHash())
             while (retired.size > MAX_RETIRED) retired.remove(retired.keys.first())
         }
+        reloadedOver = null
         controller = null
         currentToken = null
         openUriString = null
@@ -307,7 +342,7 @@ class Session(
                 emitHome()
                 emit(JSONObject().put("type", "lost").put("id", recentId).put("name", recents.find(recentId)?.name ?: ""))
             } else {
-                failOpen("Drive did not keep access to this note. Pick it again.")
+                failOpen("Pilcrow no longer has access to this note. Pick it again.")
             }
             return
         } catch (e: Exception) {
@@ -316,28 +351,58 @@ class Session(
             return
         }
 
+        if (replaces != null && replaces != idOf(uri)) recents.remove(replaces)
+        show(uri, canWrite, meta, bytes)
+    }
+
+    /**
+     * A note that another device changed while the app was away is shown as it is now. Not when text typed here
+     * is still unsaved: the next save asks then. A file that cannot be reached right now changes nothing.
+     */
+    private fun reloadIfChangedElsewhere() {
+        val uri = openUriString ?: return
+        val watched = controller ?: return
+        val fresh = try {
+            watched.newerVersion()
+        } catch (e: Exception) {
+            null
+        } ?: return
+        // Reading the file can take seconds, and the user may have typed meanwhile: those words wait their turn on
+        // this thread. They go first, and the note is replaced only if it is then still open with nothing unsaved.
+        scheduler.schedule(0) {
+            if (controller !== watched || openUriString != uri || !watched.isSettled) return@schedule
+            val replaced = currentToken
+            show(uri, canWrite = true, fresh.meta, fresh.bytes)
+            // Words can still be on their way from the editor that was just replaced: see putBack.
+            reloadedOver = replaced
+            notice("This note changed on another device. Pilcrow loaded the new version.")
+        }
+    }
+
+    /** Puts a file that was just read on screen, in place of whatever was there. */
+    private fun show(uri: String, canWrite: Boolean, meta: DocMeta, bytes: ByteArray) {
         retire()
         // Asked every time, also for "Open with": some senders allow it. The list remembers whether it worked.
         val persisted = store.persist(uri, canWrite)
-        if (replaces != null && replaces != idOf(uri)) recents.remove(replaces)
-        recents.touch(uri, meta.name, store.providerLabel(uri), persisted, now())
+        openPlace = store.providerLabel(uri)
+        recents.touch(uri, meta.name, openPlace, persisted, now())
         openUriString = uri
         openName = meta.name
         openKind = DocKind.of(meta.name, meta.mime)
 
         when (val decoded = TextCodec.decode(bytes)) {
             is DecodeResult.ReadOnly ->
-                emit(documentEvent(newToken(), meta.name, openKind, decoded.text, readOnly = true, notice = decoded.reason, draftOfferAt = null))
+                emit(documentEvent(decoded.text, readOnly = true, notice = decoded.reason, draftOfferAt = null))
             is DecodeResult.Ok -> {
                 val doc = decoded.doc
                 if (!canWrite) {
-                    emit(documentEvent(newToken(), meta.name, openKind, doc.text, readOnly = true, notice = NO_WRITE, draftOfferAt = null))
+                    emit(documentEvent(doc.text, readOnly = true, notice = NO_WRITE, draftOfferAt = null))
                     return
                 }
                 val offer = draftToOffer(uri, doc.text)
                 offeredDraftId = offer?.id
                 // The document first, so that the web side has a screen for the save state that follows.
-                emit(documentEvent(newToken(), meta.name, openKind, doc.text, readOnly = false, notice = null, draftOfferAt = offer?.updatedAt))
+                emit(documentEvent(doc.text, readOnly = false, notice = null, draftOfferAt = offer?.updatedAt))
                 controller = SaveController(store, drafts, scheduler, pause) { state ->
                     emit(JSONObject().put("type", "saveState").put("state", state.name.lowercase()))
                 }.also { it.open(uri, meta.name, bytes, meta, doc.eol, doc.bom) }
@@ -378,16 +443,20 @@ class Session(
         emit(JSONObject().put("type", "home").put("recents", rows))
     }
 
-    private fun documentEvent(token: String, name: String, kind: String, text: String, readOnly: Boolean, notice: String?, draftOfferAt: Long?): JSONObject =
-        JSONObject().put("type", "document").put("token", token).put("name", name).put("kind", kind).put("text", text).put("readOnly", readOnly)
-            .put("notice", notice ?: JSONObject.NULL).put("draftOfferAt", draftOfferAt ?: JSONObject.NULL)
+    /** The open note, as a new document for the web side: it gets a token of its own. */
+    private fun documentEvent(text: String, readOnly: Boolean, notice: String?, draftOfferAt: Long?): JSONObject {
+        val left = openUriString?.let { recents.find(idOf(it)) }
+        return JSONObject().put("type", "document").put("token", newToken()).put("name", openName).put("kind", openKind).put("place", openPlace)
+            .put("text", text).put("readOnly", readOnly).put("notice", notice ?: JSONObject.NULL).put("draftOfferAt", draftOfferAt ?: JSONObject.NULL)
+            .put("cursor", left?.cursor ?: 0).put("top", left?.top ?: 0)
+    }
 
     private fun notice(message: String) {
         emit(JSONObject().put("type", "notice").put("message", message))
     }
 
     private companion object {
-        const val NO_WRITE = "This note opened without permission to save. Open it with Open from Drive to edit it."
+        const val NO_WRITE = "This note opened without permission to save. Open it from Pilcrow's home screen to edit it."
         const val MAX_RETIRED = 8
     }
 }

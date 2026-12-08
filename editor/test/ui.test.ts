@@ -20,7 +20,8 @@ const settings = (over: Partial<Extract<NativeEvent, { type: "settings" }>> = {}
   type: "settings", viewMode: "formatted", lineNumbers: false, ...over,
 });
 const doc = (over: Partial<Extract<NativeEvent, { type: "document" }>> = {}): NativeEvent => ({
-  type: "document", token: "t1", name: "Weekly review.md", kind: "markdown", text: "# Title\n\nbody", readOnly: false, notice: null, draftOfferAt: null, ...over,
+  type: "document", token: "t1", name: "Weekly review.md", kind: "markdown", place: "Drive", text: "# Title\n\nbody", readOnly: false, notice: null, draftOfferAt: null,
+  cursor: 0, top: 0, ...over,
 });
 
 afterEach(() => vi.useRealTimers());
@@ -50,13 +51,13 @@ test("home lists recents and shows unsaved changes in the caret colour", () => {
 test("empty home invites to open a note", () => {
   const { send, text } = setup();
   send(home());
-  expect(text()).toContain("No notes yet. Open one from Drive to start.");
+  expect(text()).toContain("No notes yet. Open one to start.");
 });
 
 test("buttons call the bridge", () => {
   const { root, log, send, button } = setup();
   send(home([{ id: "id1", name: "A.md", place: "Drive", openedAt: Date.now(), unsavedAt: null, lost: false }]));
-  button("Open from Drive").click();
+  button("Open a note").click();
   button("New note").click();
   (root.querySelector(".pc-note") as HTMLButtonElement).click();
   expect(log).toEqual(["ready()", "openPicker()", "createNote()", 'openRecent("id1")']);
@@ -227,8 +228,8 @@ test("a notice shows and goes away", () => {
   vi.useFakeTimers();
   const { send, root } = setup();
   send(home());
-  send({ type: "notice", message: "Drive did not keep access to this note. Pick it again." });
-  expect(root.querySelector(".pc-toast")!.textContent).toBe("Drive did not keep access to this note. Pick it again.");
+  send({ type: "notice", message: "Pilcrow no longer has access to this note. Pick it again." });
+  expect(root.querySelector(".pc-toast")!.textContent).toBe("Pilcrow no longer has access to this note. Pick it again.");
   vi.advanceTimersByTime(4000);
   expect(root.querySelector(".pc-toast")).toBeNull();
 });
@@ -252,8 +253,8 @@ test("a lost note explains itself, then finds the note again or takes it off the
   send({ type: "lost", id: "id1", name: "Quick note.md" });
   const sheet = root.querySelector(".pc-sheet")!;
   expect(sheet.textContent).toContain("Quick note");
-  expect([...sheet.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find it in Drive", "Remove from the list"]);
-  button("Find it in Drive").click();
+  expect([...sheet.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find it again", "Remove from the list"]);
+  button("Find it again").click();
   expect(log[log.length - 1]).toBe('findAgain("id1")');
   expect(root.querySelector(".pc-sheet")).toBeNull();
   send({ type: "lost", id: "id1", name: "Quick note.md" });
@@ -288,4 +289,74 @@ test("the menu turns line numbers on and off and tells native", () => {
   send(home());
   send(doc({ token: "t2" }));
   expect(editor().classList.contains("pc-lines")).toBe(false);
+});
+
+test.each([
+  ["Drive", "Saved to Drive"],
+  ["Nextcloud", "Saved to Nextcloud"],
+  ["This phone", "Saved on this phone"],
+  ["", "Saved"],
+])("a note that lives in %j says %j when it is saved", (place, want) => {
+  const { send, root } = setup();
+  send(doc({ place }));
+  expect(root.querySelector(".pc-state")!.textContent).toBe(want);
+  send({ type: "saveState", state: "saving" });
+  send({ type: "saveState", state: "saved" });
+  expect(root.querySelector(".pc-state")!.textContent).toBe(want);
+});
+
+test("a draft says whether it was saved, without naming a place", () => {
+  const { send, root } = setup();
+  send(home());
+  send({ type: "drafts", drafts: [{ id: "d1", name: "A.md", updatedAt: Date.now(), saved: false }, { id: "d2", name: "B.md", updatedAt: Date.now(), saved: true }] });
+  expect([...root.querySelectorAll(".pc-sheet .pc-note-place")].map((el) => el.textContent)).toEqual(["Not saved", "Saved"]);
+});
+
+test("a note opens with the cursor where it was left", () => {
+  const { send, root } = setup();
+  send(doc({ text: "one\ntwo\nthree", cursor: 5, top: 4 }));
+  expect(viewOf(root).state.selection.main.head).toBe(5);
+});
+
+test("a remembered place past the end of a file that got shorter stops at its end", () => {
+  const { send, root } = setup();
+  send(doc({ text: "abc", cursor: 999, top: 999 }));
+  expect(viewOf(root).state.selection.main.head).toBe(3);
+});
+
+test("closing a note tells native where the cursor was, before the note is closed", () => {
+  const { send, root, log, button } = setup();
+  send(doc({ text: "one\ntwo" }));
+  viewOf(root).dispatch({ selection: { anchor: 6 } });
+  button("Back").click();
+  expect(log.slice(-2)).toEqual(['setPosition("t1", 6, 0)', "closeDocument()"]);
+});
+
+test("leaving the app tells native where the cursor was", () => {
+  const { send, root, log } = setup();
+  send(doc({ text: "one\ntwo" }));
+  viewOf(root).dispatch({ selection: { anchor: 2 } });
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+  Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  expect(log).toContain('setPosition("t1", 2, 0)');
+});
+
+test("Find in note opens the find bar, and back closes it before it closes the note", () => {
+  const { send, root, log, button } = setup();
+  send(doc());
+  button("More").click();
+  button("Find in note").click();
+  expect(root.querySelector(".pc-find")).not.toBeNull();
+  send({ type: "back" });
+  expect(root.querySelector(".pc-find")).toBeNull();
+  expect(log).not.toContain("closeDocument()");
+  send({ type: "back" });
+  expect(log).toContain("closeDocument()");
+});
+
+test("a remembered cursor never lands inside an emoji, where typing would break it", () => {
+  const { send, root } = setup();
+  send(doc({ text: "a😀b", cursor: 2 }));
+  expect(viewOf(root).state.selection.main.head).toBe(1);
 });

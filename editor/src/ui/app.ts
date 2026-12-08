@@ -23,18 +23,23 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
 
   const openDrafts = () => native.requestDrafts();
 
-  /** Nothing typed may still be waiting in the editor when the note is closed. */
-  const closeDocument = () => {
+  /** Nothing typed may still be waiting in the editor when the note leaves the screen. Native also learns where the user was. */
+  const settle = () => {
+    screen?.reportPosition();
     screen?.flushChanges();
+  };
+
+  const closeDocument = () => {
+    settle();
     native.closeDocument();
   };
 
   // The app is leaving the screen: Android may stop this page at any moment.
-  const flushIfHidden = () => {
-    if (document.visibilityState === "hidden") screen?.flushChanges();
+  const settleIfHidden = () => {
+    if (document.visibilityState === "hidden") settle();
   };
-  document.addEventListener("visibilitychange", flushIfHidden);
-  window.addEventListener("pagehide", () => screen?.flushChanges());
+  document.addEventListener("visibilitychange", settleIfHidden);
+  window.addEventListener("pagehide", settle);
 
   const showHome = () => {
     screen?.destroy();
@@ -58,7 +63,10 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
     const current = renderEditorScreen({
       name: event.name,
       kind: event.kind,
+      place: event.place,
       text: event.text,
+      cursor: event.cursor,
+      top: event.top,
       mode: viewMode,
       lineNumbers,
       readOnly: event.readOnly,
@@ -86,6 +94,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       },
       // The token is fixed here, so a change that leaves late still names the note it was typed in.
       onChange: (text) => native.docChanged(event.token, text),
+      onPosition: (cursor, top) => native.setPosition(event.token, cursor, top),
       onRetry: () => native.retrySave(),
       onDraftAnswer: (restore) => native.answerDraftOffer(restore),
       onOpenUrl: (url) => native.openUrl(url),
@@ -165,7 +174,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
         if (top) {
           if (top.dismissable) top.close();
         } else if (screen) {
-          closeDocument();
+          if (!screen.closeFind()) closeDocument();
         } else {
           native.exitApp();
         }

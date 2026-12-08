@@ -38,10 +38,10 @@ export function renderHome(recents: RecentNote[], on: HomeHandlers): HTMLElement
       }));
     }
   } else {
-    list.append(h("p", { class: "pc-empty" }, "No notes yet. Open one from Drive to start."));
+    list.append(h("p", { class: "pc-empty" }, "No notes yet. Open one to start."));
   }
 
-  const open = h("button", { type: "button", class: "pc-btn primary" }, "Open from Drive");
+  const open = h("button", { type: "button", class: "pc-btn primary" }, "Open a note");
   open.addEventListener("click", on.onOpen);
   const create = h("button", { type: "button", class: "pc-btn quiet" }, "New note");
   create.addEventListener("click", on.onNew);

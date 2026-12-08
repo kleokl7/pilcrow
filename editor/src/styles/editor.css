@@ -5,10 +5,27 @@
 #app .cm-content { padding: 6px 0 40vh; caret-color: var(--caret); }
 #app .cm-line { padding: 0 18px 0 34px; }
 #app .cm-cursor, #app .cm-dropCursor { border-left: 2px solid var(--caret); margin-left: -1px; }
-#app .cm-selectionBackground, #app .cm-content ::selection { background: color-mix(in srgb, var(--mark) 22%, transparent) !important; }
-#app .cm-panels { background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--rule); font-family: var(--ui); }
-#app .cm-panels input, #app .cm-panels button { font: inherit; }
-#app .cm-searchMatch { background: color-mix(in srgb, var(--mark) 25%, transparent); }
+/* The plain colours are for a WebView older than Chrome 111, which has no color-mix; see the end of this file. */
+#app .cm-selectionBackground, #app .cm-content ::selection { background: rgba(193, 95, 60, 0.24) !important; }
+#app .cm-panels { background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--rule); font-family: var(--ui); }
+#app .cm-panels input, #app .cm-panels button { font: inherit; color: inherit; }
+#app .cm-searchMatch { background: rgba(193, 95, 60, 0.24); }
+#app .cm-searchMatch-selected { background: rgba(193, 95, 60, 0.55); }
+
+/* ---------- The find bar: CodeMirror's search panel, with fields and buttons sized for a thumb ---------- */
+#app .pc-find { padding: 2px 4px 2px 12px; }
+#app .pc-find-row { display: flex; align-items: center; min-height: 46px; }
+#app .pc-find-row[hidden] { display: none; }
+#app .pc-find-input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; outline: none; background: var(--surface); font-size: 16px; caret-color: var(--caret); }
+#app .pc-find-input::placeholder { color: var(--ink-3); }
+#app .pc-find-input:focus { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+#app .pc-find-count { flex: none; min-width: 2.5em; padding: 0 4px 0 8px; text-align: right; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+#app .pc-find-btn { width: 38px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); display: grid; place-items: center; }
+#app .pc-find-btn:active, #app .pc-find-btn[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+#app .pc-find-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#app .pc-find-replace { gap: 4px; padding-right: 4px; }
+#app .pc-find-do { flex: none; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font-size: 14.5px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--rule); }
+#app .pc-find-do:active { background: var(--surface); }
 
 /* Source view: the note exactly as it is stored */
 #app .pc-source .cm-scroller { font-family: var(--mono); font-size: 14px; line-height: 1.6; }
@@ -96,3 +113,10 @@
 .pc-tok-string { color: color-mix(in srgb, var(--mark) 55%, var(--ink)); }
 .pc-tok-comment { color: var(--ink-3); font-style: italic; }
 .pc-tok-keyword { font-weight: 600; }
+
+/* ---------- Selection and matches in the colour of the marks, where the WebView can mix it ---------- */
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  #app .cm-selectionBackground, #app .cm-content ::selection { background: color-mix(in srgb, var(--mark) 22%, transparent) !important; }
+  #app .cm-searchMatch { background: color-mix(in srgb, var(--mark) 22%, transparent); }
+  #app .cm-searchMatch-selected { background: color-mix(in srgb, var(--mark) 50%, transparent); }
+}

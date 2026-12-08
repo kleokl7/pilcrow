@@ -1,5 +1,6 @@
 import {
-  continueList, cycleHeading, deleteHiddenMarkBackward, indentItem, outdentItem, toggleBold, toggleBullet, toggleItalic, toggleNumbered, toggleTaskItem,
+  continueList, cycleHeading, deleteHiddenMarkBackward, indentItem, insertLink, outdentItem, toggleBold, toggleBullet, toggleCode, toggleItalic,
+  toggleNumbered, toggleQuote, toggleStrike, toggleTaskItem,
 } from "../src/editor/commands";
 import { runScopeHandlers } from "@codemirror/view";
 import { createEditor } from "../src/editor/setup";
@@ -22,6 +23,41 @@ test("toggleBold wraps, unwraps and opens an empty pair", () => {
 test("toggleItalic wraps and unwraps with one asterisk", () => {
   expect(run(toggleItalic, "a ⟦b⟧ c")).toBe("a *⟦b⟧* c");
   expect(run(toggleItalic, "a *b|* c")).toBe("a b| c");
+});
+
+test("toggleCode wraps and unwraps with one backtick", () => {
+  expect(run(toggleCode, "run ⟦npm test⟧ now")).toBe("run `⟦npm test⟧` now");
+  expect(run(toggleCode, "run `npm| test` now")).toBe("run npm| test now");
+  expect(run(toggleCode, "run | now")).toBe("run `|` now");
+});
+
+test("toggleStrike wraps and unwraps with two tildes", () => {
+  expect(run(toggleStrike, "a ⟦b⟧ c")).toBe("a ~~⟦b⟧~~ c");
+  expect(run(toggleStrike, "a ~~b|~~ c")).toBe("a b| c");
+});
+
+test("toggleQuote turns every selected line into a quote and back", () => {
+  expect(run(toggleQuote, "sa|id")).toBe("> sa|id");
+  expect(run(toggleQuote, "> sa|id")).toBe("sa|id");
+  expect(run(toggleQuote, ">sa|id")).toBe("sa|id");
+  expect(run(toggleQuote, "on⟦e\ntw⟧o")).toBe("> on⟦e\n> tw⟧o");
+  expect(run(toggleQuote, "> on⟦e\n> tw⟧o")).toBe("on⟦e\ntw⟧o");
+});
+
+test("toggleQuote quotes all the lines when only some of them are quotes already", () => {
+  expect(run(toggleQuote, "> on⟦e\ntw⟧o")).toBe("> on⟦e\n> tw⟧o");
+});
+
+test("insertLink makes a link of the selected words and waits for the address", () => {
+  expect(run(insertLink, "see ⟦the docs⟧ now")).toBe("see [the docs](|) now");
+});
+
+test("insertLink makes a link to a selected address and waits for the words", () => {
+  expect(run(insertLink, "see ⟦https://example.com/a?b=1⟧ now")).toBe("see [|](https://example.com/a?b=1) now");
+});
+
+test("insertLink without a selection opens an empty link with the cursor on the words", () => {
+  expect(run(insertLink, "see | now")).toBe("see [|]() now");
 });
 
 test("toggleTaskItem moves between paragraph, bullet and task", () => {
@@ -68,7 +104,9 @@ test("the toolbar acts on a tap, not on the start of a touch, and keeps the focu
   const ed = createEditor({ parent: document.body, doc: "word", mode: "formatted", readOnly: false, onChange() {}, onOpenUrl() {} });
   const bar = createToolbar({ editor: ed });
   const labels = [...bar.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
-  expect(labels).toEqual(["Heading", "Bold", "Italic", "Checkbox", "Bullet list", "Numbered list", "Indent", "Outdent", "Undo", "Redo"]);
+  expect(labels).toEqual([
+    "Heading", "Bold", "Italic", "Checkbox", "Bullet list", "Numbered list", "Indent", "Outdent", "Link", "Quote", "Code", "Strikethrough", "Undo", "Redo",
+  ]);
   const heading = bar.querySelector('button[aria-label="Heading"]') as HTMLButtonElement;
   const down = new Event("pointerdown", { bubbles: true, cancelable: true });
   heading.dispatchEvent(down);
@@ -104,4 +142,45 @@ test("the Backspace key removes a hidden heading mark in Formatted view and one 
   press(source, "Backspace");
   expect(source.getText()).toBe("##Title");
   source.destroy();
+});
+
+function chord(ed: ReturnType<typeof createEditor>, key: string, mods: KeyboardEventInit = { ctrlKey: true }) {
+  return runScopeHandlers(ed.view, new KeyboardEvent("keydown", { key, ...mods }), "editor");
+}
+
+function withSelection(doc: string, from: number, to: number, over: Partial<Parameters<typeof createEditor>[0]> = {}) {
+  const ed = createEditor({ parent: document.body, doc, mode: "source", readOnly: false, onChange() {}, onOpenUrl() {}, ...over });
+  ed.view.dispatch({ selection: { anchor: from, head: to } });
+  return ed;
+}
+
+test.each([
+  ["b", {}, "a **b** c"],
+  ["i", {}, "a *b* c"],
+  ["e", {}, "a `b` c"],
+  ["k", {}, "a [b]() c"],
+  // What a real keyboard sends for Ctrl+Shift+X: the capital letter, with its key code.
+  ["X", { shiftKey: true, keyCode: 88 }, "a ~~b~~ c"],
+])("Ctrl+%s formats the selection from a hardware keyboard", (key, mods, want) => {
+  const ed = withSelection("a b c", 2, 3);
+  expect(chord(ed, key, { ctrlKey: true, ...mods })).toBe(true);
+  expect(ed.getText()).toBe(want);
+  ed.destroy();
+});
+
+test("Tab and Shift+Tab move a list item in and out", () => {
+  const ed = withSelection("- a", 3, 3);
+  chord(ed, "Tab", {});
+  expect(ed.getText()).toBe("  - a");
+  chord(ed, "Tab", { shiftKey: true });
+  expect(ed.getText()).toBe("- a");
+  ed.destroy();
+});
+
+test("the Markdown shortcuts stay out of files that are not Markdown", () => {
+  const ed = withSelection("<p>b</p>", 3, 4, { kind: "html" });
+  chord(ed, "b");
+  chord(ed, "k");
+  expect(ed.getText()).toBe("<p>b</p>");
+  ed.destroy();
 });

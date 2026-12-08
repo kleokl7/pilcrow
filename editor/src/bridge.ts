@@ -2,7 +2,7 @@ import type { DocKind, ViewMode } from "./editor/setup";
 
 /**
  * Web → native. Each call is one message, {"call": name, "args": [...]}, posted to window.PilcrowNative, which
- * Android gives to the app's own page only (Bridge.kt). All arguments are strings or booleans.
+ * Android gives to the app's own page only (Bridge.kt). All arguments are strings, booleans or whole numbers.
  */
 export interface NativeApi {
   ready(): void;
@@ -20,6 +20,8 @@ export interface NativeApi {
   answerDraftOffer(restore: boolean): void;
   setViewMode(mode: ViewMode): void;
   setLineNumbers(on: boolean): void;
+  /** Where the user is in the document `token` names: the cursor and the first line on screen, as offsets into the text. */
+  setPosition(token: string, cursor: number, top: number): void;
   requestDrafts(): void;
   readDraft(id: string): void;
   discardDraft(id: string): void;
@@ -52,7 +54,11 @@ export type NativeEvent =
   /** Sent once, before anything else. */
   | { type: "settings"; viewMode: ViewMode; lineNumbers: boolean }
   | { type: "home"; recents: RecentNote[] }
-  | { type: "document"; token: string; name: string; kind: DocKind; text: string; readOnly: boolean; notice: string | null; draftOfferAt: number | null }
+  /** `place` names where the file lives ("Drive", or "" when unknown). `cursor` and `top` are where the user left the note. */
+  | {
+    type: "document"; token: string; name: string; kind: DocKind; place: string; text: string; readOnly: boolean; notice: string | null;
+    draftOfferAt: number | null; cursor: number; top: number;
+  }
   | { type: "saveState"; state: SaveStateName }
   | { type: "drafts"; drafts: DraftRow[] }
   | { type: "draftText"; id: string; name: string; text: string }
@@ -65,7 +71,7 @@ export type NativeEvent =
 
 const METHODS: (keyof NativeApi)[] = [
   "ready", "openPicker", "createNote", "openRecent", "findAgain", "forgetRecent", "docChanged", "closeDocument", "retrySave",
-  "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "requestDrafts", "readDraft", "discardDraft", "copyText",
+  "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "setPosition", "requestDrafts", "readDraft", "discardDraft", "copyText",
   "openUrl", "exitApp", "preparePage",
 ];
 

@@ -23,6 +23,19 @@ private fun sha256(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 /** First 16 hex characters of the SHA-256 of a URI: the id of its working draft and of its recents entry. */
+/**
+ * Replaces a file in one step, so that a process stopped in the middle leaves the old file or the new one,
+ * never half of one.
+ */
+internal fun writeAtomically(target: File, text: String) {
+    val tmp = File(target.parentFile, target.name + ".tmp")
+    tmp.writeText(text)
+    if (!tmp.renameTo(target)) {
+        target.writeText(text)
+        tmp.delete()
+    }
+}
+
 fun idOf(uri: String): String = sha256(uri.toByteArray()).take(16)
 
 /** A short fingerprint of file content. */
@@ -126,15 +139,6 @@ class DraftStore(private val dir: File, private val now: () -> Long) {
             )
         }
         writeAtomically(index, array.toString())
-    }
-
-    private fun writeAtomically(target: File, text: String) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(target)) {
-            target.writeText(text)
-            tmp.delete()
-        }
     }
 
     companion object {

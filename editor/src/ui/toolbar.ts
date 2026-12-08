@@ -1,6 +1,9 @@
 import { redo, undo } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { cycleHeading, indentItem, outdentItem, toggleBold, toggleBullet, toggleItalic, toggleNumbered, toggleTaskItem } from "../editor/commands";
+import {
+  cycleHeading, indentItem, insertLink, outdentItem, toggleBold, toggleBullet, toggleCode, toggleItalic, toggleNumbered, toggleQuote, toggleStrike,
+  toggleTaskItem,
+} from "../editor/commands";
 import type { PilcrowEditor } from "../editor/setup";
 
 interface Button {
@@ -22,6 +25,10 @@ const FORMAT: Button[] = [
   { label: "Numbered list", face: icon('<path d="M10.5 7h9M10.5 12h9M10.5 17h9"/><path d="M4.4 5.6l1.4-.8V9M4.2 14.6c.2-1.1 2.6-1.2 2.5.2-.1.9-1.6 1.6-2.6 2.7h2.8" stroke-width="1.5"/>'), run: toggleNumbered },
   { label: "Indent", face: icon('<path d="M4 6h16M11 12h9M4 18h16M4 9.5l3 2.5-3 2.5"/>'), run: indentItem },
   { label: "Outdent", face: icon('<path d="M4 6h16M11 12h9M4 18h16M7.5 9.5l-3 2.5 3 2.5"/>'), run: outdentItem },
+  { label: "Link", face: icon('<path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1-1"/>'), run: insertLink },
+  { label: "Quote", face: icon('<path d="M5 6.5v11" stroke-width="2.6"/><path d="M10 8h9.5M10 12h9.5M10 16h6"/>'), run: toggleQuote },
+  { label: "Code", face: icon('<path d="M9 7.5L4.5 12 9 16.5M15 7.5l4.5 4.5-4.5 4.5"/>'), run: toggleCode },
+  { label: "Strikethrough", face: "S", cls: "pc-tb-strike", run: toggleStrike },
 ];
 const HISTORY: Button[] = [
   { label: "Undo", face: icon('<path d="M8 5L4 9l4 4"/><path d="M4.5 9H14a5 5 0 0 1 0 10h-3"/>'), run: undo },

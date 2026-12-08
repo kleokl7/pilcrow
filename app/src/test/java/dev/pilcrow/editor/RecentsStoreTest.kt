@@ -49,4 +49,37 @@ class RecentsStoreTest {
         store.touch("content://a/1", "One.md", "Drive", true, 100)
         assertEquals(1, store.list().size)
     }
+
+    @Test fun aNoteKeepsItsPositionWhenItIsOpenedAgain() {
+        store.touch("content://a/1", "One.md", "Drive", true, 100)
+        val id = store.list().single().id
+        store.setPosition(id, 120, 80)
+        store.touch("content://a/1", "One.md", "Drive", true, 300)
+        val again = RecentsStore(File(tmp.root, "recents.json")).find(id)!!
+        assertEquals(120, again.cursor)
+        assertEquals(80, again.top)
+        assertEquals(300, again.openedAt)
+    }
+
+    @Test fun aPositionForANoteThatIsNotListedIsDropped() {
+        store.setPosition("nobody", 5, 5)
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test fun aPositionThatDidNotMoveIsNotWrittenAgain() {
+        val file = File(tmp.root, "recents.json")
+        store.touch("content://a/1", "One.md", "Drive", true, 100)
+        val id = store.list().single().id
+        store.setPosition(id, 120, 80)
+        file.setLastModified(5_000)
+        store.setPosition(id, 120, 80)
+        assertEquals(5_000, file.lastModified())
+        store.setPosition(id, 121, 80)
+        assertEquals(121, store.find(id)!!.cursor)
+    }
+
+    @Test fun aWriteLeavesNoTemporaryFileBehind() {
+        store.touch("content://a/1", "One.md", "Drive", true, 100)
+        assertEquals(listOf("recents.json"), tmp.root.list()!!.toList())
+    }
 }

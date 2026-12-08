@@ -118,7 +118,7 @@ class SessionTest {
         openNote(canWrite = false, fromPicker = false)
         val doc = last("document")
         assertTrue(doc.getBoolean("readOnly"))
-        assertEquals("This note opened without permission to save. Open it with Open from Drive to edit it.", doc.getString("notice"))
+        assertEquals("This note opened without permission to save. Open it from Pilcrow's home screen to edit it.", doc.getString("notice"))
         type("typed anyway")
         clock.advance(5000)
         assertEquals(0, drive.writes)
@@ -535,7 +535,7 @@ class SessionTest {
 
     @Test fun `event json uses the field names of the bridge contract`() {
         openNote()
-        assertEquals(setOf("type", "token", "name", "kind", "text", "readOnly", "notice", "draftOfferAt"), last("document").fieldNames())
+        assertEquals(setOf("type", "token", "name", "kind", "place", "text", "readOnly", "notice", "draftOfferAt", "cursor", "top"), last("document").fieldNames())
         assertEquals(setOf("type", "viewMode", "lineNumbers"), last("settings").fieldNames())
         assertEquals(setOf("type", "state"), last("saveState").fieldNames())
         session.closeDocument()
@@ -544,5 +544,184 @@ class SessionTest {
         drive.lost += uri
         session.openRecent(idOf(uri))
         assertEquals(setOf("type", "id", "name"), last("lost").fieldNames())
+    }
+
+    @Test fun `coming back to a note that changed on another device loads the new version`() {
+        openNote()
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        emitted.clear()
+        session.onResume()
+        clock.advance(0)
+        assertEquals("from the laptop\n", last("document").getString("text"))
+        assertFalse(last("document").getBoolean("readOnly"))
+        assertEquals("This note changed on another device. Pilcrow loaded the new version.", last("notice").getString("message"))
+        type("from the laptop\nand the phone\n")
+        clock.advance(2000)
+        assertEquals("from the laptop\nand the phone\n", String(drive.bytes(uri)))
+        assertEquals("saved", last("saveState").getString("state"))
+    }
+
+    @Test fun `coming back to a note nobody changed leaves the screen alone`() {
+        openNote()
+        session.onPause()
+        emitted.clear()
+        session.onResume()
+        clock.advance(0)
+        assertTrue(emitted.isEmpty())
+    }
+
+    @Test fun `coming back with text that could not be saved keeps that text on screen`() {
+        openNote()
+        drive.failWrites = true
+        type("two\n")
+        session.onPause()
+        drive.failWrites = false
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        emitted.clear()
+        session.onResume()
+        clock.advance(0)
+        assertFalse(types().contains("document"))
+        assertEquals("from the laptop\n", String(drive.bytes(uri)))
+    }
+
+    @Test fun `coming back while the file cannot be reached leaves the note open`() {
+        openNote()
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        drive.crash = true
+        emitted.clear()
+        session.onResume()
+        clock.advance(0)
+        assertTrue(emitted.isEmpty())
+        drive.crash = false
+        session.onPause()
+        session.onResume()
+        clock.advance(0)
+        assertEquals("from the laptop\n", last("document").getString("text"))
+    }
+
+    @Test fun `a note opens where it was left`() {
+        openNote("one\ntwo\nthree\n")
+        assertEquals(0, last("document").getInt("cursor"))
+        assertEquals(0, last("document").getInt("top"))
+        session.setPosition(token(), 9, 4)
+        session.closeDocument()
+        session.openRecent(idOf(uri))
+        assertEquals(9, last("document").getInt("cursor"))
+        assertEquals(4, last("document").getInt("top"))
+    }
+
+    @Test fun `a position that arrives after the note was closed still belongs to that note`() {
+        openNote("one\ntwo\nthree\n")
+        val closed = token()
+        session.closeDocument()
+        drive.put("content://drive/2", "Other.md", "x".toByteArray())
+        session.openUri("content://drive/2", canWrite = true, fromPicker = true)
+        session.setPosition(closed, 9, 4)
+        assertEquals(9, recents.find(idOf(uri))!!.cursor)
+        assertEquals(0, recents.find(idOf("content://drive/2"))!!.cursor)
+    }
+
+    @Test fun `a position that makes no sense is not remembered`() {
+        openNote()
+        session.setPosition(token(), 3, 1)
+        session.setPosition(token(), -1, 0)
+        session.setPosition("no such token", 7, 7)
+        assertEquals(3, recents.find(idOf(uri))!!.cursor)
+        assertEquals(1, recents.find(idOf(uri))!!.top)
+    }
+
+    @Test fun `the document says where the file lives`() {
+        openNote()
+        assertEquals("Drive", last("document").getString("place"))
+    }
+
+    @Test fun `a note whose access ended says so without naming Drive`() {
+        openNote()
+        session.closeDocument()
+        drive.lost += uri
+        session.openUri(uri, canWrite = true, fromPicker = false)
+        assertEquals("Pilcrow no longer has access to this note. Pick it again.", last("notice").getString("message"))
+    }
+
+    @Test fun `text typed while the newer version was being read stays on screen, and the save asks`() {
+        openNote()
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        val open = token()
+        emitted.clear()
+        session.onResume()
+        // Reading the file took a while. This was typed meanwhile and waited its turn behind the resume.
+        session.docChanged(open, "one\nmine\n")
+        clock.advance(0)
+        assertFalse(types().contains("document"))
+        clock.advance(2000)
+        assertEquals("conflict", last("saveState").getString("state"))
+        assertEquals("from the laptop\n", String(drive.bytes(uri)))
+    }
+
+    @Test fun `text typed in the version a reload replaced comes back on screen as my side of the question`() {
+        openNote()
+        val replaced = token()
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        session.onResume()
+        clock.advance(0)
+        assertEquals("from the laptop\n", last("document").getString("text"))
+        // The editor of the old version had words that had not left it yet. They arrive now.
+        session.docChanged(replaced, "one\nmine\n")
+        assertEquals("one\nmine\n", last("document").getString("text"))
+        assertEquals("conflict", last("saveState").getString("state"))
+        session.docChanged(replaced, "one\nmine, and more\n")
+        assertEquals("one\nmine, and more\n", last("document").getString("text"))
+        assertEquals("conflict", last("saveState").getString("state"))
+        clock.advance(5000)
+        assertEquals("from the laptop\n", String(drive.bytes(uri)))
+        session.resolveConflict("mine")
+        assertEquals("one\nmine, and more\n", String(drive.bytes(uri)))
+    }
+
+    @Test fun `late text for a note that was reloaded and then closed is kept as a draft, not put on another note`() {
+        openNote()
+        val replaced = token()
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        session.onResume()
+        clock.advance(0)
+        drive.put("content://drive/2", "Other.md", "other\n".toByteArray())
+        session.openUri("content://drive/2", canWrite = true, fromPicker = true)
+        emitted.clear()
+        session.docChanged(replaced, "one\nmine\n")
+        assertFalse(types().contains("document"))
+        assertEquals("one\nmine\n", drafts.unsavedFor(uri)!!.second)
+    }
+
+    @Test fun `late text of a closed note is restored as a question when the file has changed since`() {
+        openNote()
+        val closed = token()
+        session.closeDocument()
+        session.docChanged(closed, "one\nlate words\n")
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        session.openRecent(idOf(uri))
+        assertFalse(last("document").isNull("draftOfferAt"))
+        session.answerDraftOffer(true)
+        clock.advance(5000)
+        assertEquals("conflict", last("saveState").getString("state"))
+        assertEquals("from the laptop\n", String(drive.bytes(uri)))
+    }
+
+    @Test fun `a reload keeps the offer of a draft that was waiting for an answer`() {
+        drafts.put(uri, "Weekly review.md", "my unsaved words\n")
+        openNote()
+        assertFalse(last("document").isNull("draftOfferAt"))
+        session.onPause()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        session.onResume()
+        clock.advance(0)
+        assertEquals("from the laptop\n", last("document").getString("text"))
+        assertFalse(last("document").isNull("draftOfferAt"))
+        session.answerDraftOffer(true)
+        assertEquals("my unsaved words\n", last("document").getString("text"))
     }
 }

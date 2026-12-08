@@ -70,13 +70,13 @@ export function conflictQuestion(answer: (choice: "mine" | "theirs" | "copy") =>
 
 /** A recent note that can no longer be opened: usually one that came from "Open with", once the app was closed. */
 export function lostNote(name: string, on: { find(): void; forget(): void }): HTMLElement {
-  const find = h("button", { type: "button", class: "pc-btn primary" }, "Find it in Drive");
+  const find = h("button", { type: "button", class: "pc-btn primary" }, "Find it again");
   find.addEventListener("click", on.find);
   const forget = h("button", { type: "button", class: "pc-btn quiet" }, "Remove from the list");
   forget.addEventListener("click", on.forget);
   return h("div", { class: "pc-question" },
     h("p", {}, `Pilcrow can no longer open ${displayName(name)}.`),
-    h("p", { class: "pc-question-more" }, "Notes opened from the Drive app are lent to Pilcrow until it closes. Find this one once in the picker and Pilcrow will keep access."),
+    h("p", { class: "pc-question-more" }, "A note opened from another app, such as Drive, is lent to Pilcrow until Pilcrow closes. Find this one once in the picker and Pilcrow will keep access."),
     find,
     forget,
   );
@@ -88,7 +88,7 @@ export function draftList(drafts: DraftRow[], onTap: (id: string) => void): HTML
   for (const draft of drafts) {
     list.append(noteRow({
       name: draft.name,
-      second: draft.saved ? "Saved to Drive" : "Not saved to Drive",
+      second: draft.saved ? "Saved" : "Not saved",
       unsaved: !draft.saved,
       at: draft.updatedAt,
       onTap: () => onTap(draft.id),

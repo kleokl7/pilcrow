@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test on a real device or emulator: install an APK, start it, and check that the editor
-# page really loads inside the app (the Home screen with its "Open from Drive" button appears).
+# page really loads inside the app (the Home screen with its "Open a note" button appears).
 # This is the one thing the unit tests cannot see: the WebView and the bundled page together.
 #
 #   scripts/smoke.sh                      # the release APK that Gradle built
@@ -21,7 +21,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 2
     adb shell uiautomator dump /sdcard/pilcrow-smoke.xml >/dev/null 2>&1 || continue
     screen="$(adb shell cat /sdcard/pilcrow-smoke.xml)"
-    if grep -q 'Open from Drive' <<< "$screen"; then
+    if grep -q 'Open a note' <<< "$screen"; then
         echo "smoke: PASS. Home screen loaded from $apk"
         exit 0
     fi

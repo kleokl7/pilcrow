@@ -1,4 +1,4 @@
-import { Annotation, Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
+import { Annotation, Compartment, EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -6,10 +6,11 @@ import { html } from "@codemirror/lang-html";
 import { deleteMarkupBackward, markdown, markdownLanguage as gfm } from "@codemirror/lang-markdown";
 import { xml } from "@codemirror/lang-xml";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
-import { search, searchKeymap } from "@codemirror/search";
+import { searchKeymap } from "@codemirror/search";
 import { tags as t } from "@lezer/highlight";
 import { blockPreview } from "./blocks";
-import { continueList, deleteHiddenMarkBackward } from "./commands";
+import { continueList, deleteHiddenMarkBackward, indentItem, insertLink, outdentItem, toggleBold, toggleCode, toggleItalic, toggleStrike } from "./commands";
+import { findBar, openFind } from "./find";
 import { livePreview } from "./inline";
 import { lineNumbers } from "./lines";
 import { type MarksMode, focusTracking } from "./reveal";
@@ -28,6 +29,8 @@ export interface PilcrowEditor {
   getLineNumbers(): boolean;
   setDoc(text: string): void;
   getText(): string;
+  /** Where the user is: the cursor, and the first line on screen, both as offsets into the text. */
+  getPosition(): { cursor: number; top: number };
   /** Reports a change that is still waiting, now. Call before anything that ends or replaces the note. */
   flush(): void;
   focus(): void;
@@ -43,6 +46,9 @@ export interface EditorOptions {
   /** Numbers in the left margin. Off when left out. */
   lineNumbers?: boolean;
   readOnly: boolean;
+  /** Where the user was when the note was last on screen (see getPosition). The top of the note when left out. */
+  cursor?: number;
+  top?: number;
   onChange: (text: string) => void;
   onOpenUrl: (url: string) => void;
 }
@@ -127,37 +133,62 @@ export function createEditor(opts: EditorOptions): PilcrowEditor {
   };
 
   const modeExtension = (m: ViewMode) => (kind !== "markdown" ? codeMode() : m === "source" ? sourceMode() : formattedMode(opts));
-  // Enter continues a list and Backspace removes list marks: only in Markdown.
-  const markdownKeys = kind === "markdown" ? [{ key: "Enter", run: continueList }, { key: "Backspace", run: deleteMarkupBackward }] : [];
+  // Enter continues a list and Backspace removes list marks: only in Markdown. So are the keys of a hardware keyboard.
+  const markdownKeys = kind === "markdown"
+    ? [
+      { key: "Enter", run: continueList },
+      { key: "Backspace", run: deleteMarkupBackward },
+      { key: "Mod-b", run: toggleBold },
+      { key: "Mod-i", run: toggleItalic },
+      { key: "Mod-e", run: toggleCode },
+      { key: "Mod-k", run: insertLink },
+      { key: "Mod-Shift-x", run: toggleStrike },
+      { key: "Tab", run: indentItem, shift: outdentItem },
+    ]
+    : [];
+
+  const start = EditorState.create({
+    doc: opts.doc,
+    extensions: [
+      history(),
+      drawSelection(),
+      EditorView.lineWrapping,
+      language(kind),
+      findBar(),
+      keymap.of([
+        ...markdownKeys,
+        { key: "Mod-f", run: openFind, scope: "editor search-panel" },
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+      ]),
+      EditorState.readOnly.of(opts.readOnly),
+      EditorView.editable.of(!opts.readOnly),
+      modeCompartment.of(modeExtension(mode)),
+      linesCompartment.of(numbered ? lineNumbers() : []),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged) return;
+        if (update.transactions.every((tr) => tr.annotation(external))) return;
+        // Not restarted by later keystrokes: during steady typing the text still leaves every 250 ms.
+        if (timer === null) timer = setTimeout(report, CHANGE_DEBOUNCE_MS);
+      }),
+    ],
+  });
+
+  /**
+   * A position that was noted in an earlier version of the file. It stays inside the text, and never between the
+   * two halves of one character (an emoji), where typing would break that character.
+   */
+  const within = (pos: number | undefined) => {
+    const at = Math.max(0, Math.min(pos ?? 0, start.doc.length));
+    const around = at > 0 ? start.sliceDoc(at - 1, at + 1) : "";
+    return /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(around) ? at - 1 : at;
+  };
 
   const view = new EditorView({
     parent: opts.parent,
-    state: EditorState.create({
-      doc: opts.doc,
-      extensions: [
-        history(),
-        drawSelection(),
-        EditorView.lineWrapping,
-        language(kind),
-        search({ top: true }),
-        keymap.of([
-          ...markdownKeys,
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...searchKeymap,
-        ]),
-        EditorState.readOnly.of(opts.readOnly),
-        EditorView.editable.of(!opts.readOnly),
-        modeCompartment.of(modeExtension(mode)),
-        linesCompartment.of(numbered ? lineNumbers() : []),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          if (update.transactions.every((tr) => tr.annotation(external))) return;
-          // Not restarted by later keystrokes: during steady typing the text still leaves every 250 ms.
-          if (timer === null) timer = setTimeout(report, CHANGE_DEBOUNCE_MS);
-        }),
-      ],
-    }),
+    scrollTo: within(opts.top) > 0 ? EditorView.scrollIntoView(within(opts.top), { y: "start", yMargin: 0 }) : undefined,
+    state: start.update({ selection: EditorSelection.cursor(within(opts.cursor)) }).state,
   });
 
   return {
@@ -182,6 +213,7 @@ export function createEditor(opts: EditorOptions): PilcrowEditor {
       });
     },
     getText: () => view.state.doc.toString(),
+    getPosition: () => ({ cursor: view.state.selection.main.head, top: view.lineBlockAtHeight(view.scrollDOM.scrollTop).from }),
     flush,
     focus: () => view.focus(),
     destroy() {

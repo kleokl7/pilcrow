@@ -51,15 +51,18 @@ button:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
 
 /* ---------- The formatting bar above the keyboard ---------- */
 .pc-toolbar { height: 46px; flex: none; display: flex; align-items: center; border-top: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); }
-.pc-tb-scroll { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; padding-left: 4px; }
-/* 8 x 36 px + 4 px fits beside Undo and Redo on a 384 px wide phone, so nothing is cut off. */
-.pc-tb-scroll .pc-tb { width: 36px; }
+/* Twelve buttons do not fit beside Undo and Redo on a phone, so the row scrolls. To show that there is more, its
+   right edge fades and the buttons are as wide as it takes for seven and a good half to be in view. */
+.pc-tb-scroll { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 20px 0 4px; container-type: inline-size;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+.pc-tb-scroll .pc-tb { width: 36px; width: clamp(34px, calc((100cqw + 20px) / 7.6), 44px); }
 .pc-tb-scroll::-webkit-scrollbar { display: none; }
 .pc-tb-fixed { flex: none; display: flex; padding: 0 6px 0 4px; border-left: 1px solid var(--rule); }
 .pc-tb { width: 40px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 17px; font-weight: 600; display: grid; place-items: center; }
 .pc-tb:active { background: var(--surface); color: var(--ink); }
 .pc-tb svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .pc-tb-italic { font-style: italic; font-weight: 400; }
+.pc-tb-strike { font-weight: 400; text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* ---------- Sheets ---------- */
 .pc-sheet-layer { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; }
