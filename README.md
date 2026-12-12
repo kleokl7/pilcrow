@@ -9,7 +9,7 @@
   Google Drive, or any other storage the Android file picker can reach.
 </p>
 
-![Home, the formatted view, the source view and the conflict question, in the light theme](docs/screenshots/light.png)
+![Home, a formatted note, its outline and source, in the light theme](docs/screenshots/light.png)
 
 ## Why
 
@@ -23,19 +23,32 @@ edit that file. Saving writes back to the same file. There is no copy, no import
   from file managers. Recently opened notes are listed on the home screen. Drive lends a note
   opened from its own app only until Pilcrow closes. When that access has ended, the note says
   so on the home screen, and finding it once in the picker keeps it for good.
+- **Pin and search recent notes.** Use the menu beside a file to pin it or remove it from the
+  list. Pins stay above the last 20 unpinned files. Search by file name or storage location,
+  and sort by name or when you last opened a file. Removing an entry keeps the file and its drafts.
+- **Start with a template.** The home menu offers a daily note, meeting notes and a checklist.
+  Choose where to save the file in Android's picker. Undo removes the template in one step.
+- **Jump through a note.** Tap the outline icon beside ¶ to see headings, checklist progress,
+  line count and, for shorter notes, word count and estimated reading time. Tap a heading or
+  task to go to its line.
+- **Choose how to read.** Appearance in either menu offers light, dark and system themes,
+  four text sizes and sans or serif body text. Source keeps a monospaced font.
 - **Two views of one file.** *Formatted* is editable and hides the Markdown marks until the
   cursor is on them. *Source* shows the raw text. The ¶ button switches between them.
 - **Shows HTML, SVG and CSV files too.** An HTML file opens as a web page, an SVG as a
   picture and a CSV as a table. The ¶ button shows the source, which you edit and save like
   any note, with line numbers if you like. Links on a page open in your browser.
-- **Find and replace.** "Find in note" in the ⋮ menu opens a bar that goes to the first match as
-  you type, counts the matches and steps through them. A second row replaces one match or all.
+  Filter the rows in a CSV preview or tap a column heading to sort. A third tap restores
+  file order. Neither action changes the file.
+- **Find and replace.** "Find in note" in the More menu opens a bar that goes to the first match as
+  you type, counts the matches and steps through them. Match case and Whole word apply both
+  to finding text and to replacing one match or all.
 - **A bar of formatting buttons above the keyboard,** which scrolls sideways: heading, bold,
   italic, checkbox, lists, indent, link, quote, code, strikethrough, undo and redo. With a
   keyboard connected, Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+K and Ctrl+F work too, and Tab moves a
   list item in.
 - **Opens a note where you left it,** at the same line and with the cursor in the same place.
-- **Line numbers, if you want them.** Turn them on in the ⋮ menu. They sit in the left margin
+- **Line numbers, if you want them.** Turn them on in the More menu. They sit in the left margin
   in both views and count lines the way the file does.
 - **Understands the Markdown people write in Obsidian.** Headings, lists, task lists,
   tables, quotes, code, links, `[[wikilinks]]` and YAML properties.
@@ -69,15 +82,15 @@ A web page you open runs its scripts, so Pilcrow keeps it apart from everything 
 
 ![The same four screens in the dark theme](docs/screenshots/dark.png)
 
+On wider screens, file actions and templates sit alongside the searchable list.
+
+![Pilcrow on a tablet in landscape orientation](docs/screenshots/tablet.png)
+
 ## Status
 
-Pilcrow is at **0.2.0**, and it is young. The editor, the save logic and the page sandbox
-are covered by 293 automated tests, which run on GitHub for every change. The 0.1.0 release build was run on an Android 16
-emulator: it opened a local note, saved typed text and a ticked checkbox back to the file, and
-switched views. Testing on real phones against Google Drive has only just started, and the
-find bar, the reload of a note changed elsewhere and the remembered position of 0.2.0 are the
-newest part. What changed is in the
-[changelog](CHANGELOG.md).
+Pilcrow is at **0.3.0**. The editor, file handling and page sandbox have 312 automated
+tests. An upgrade from 0.2.0 was checked on an Android 16 emulator with local files. Testing
+on real phones against Google Drive is still limited. See the [changelog](CHANGELOG.md).
 
 Until it has more hours behind it, try it on notes you have a backup of, and please
 [open an issue](../../issues) when something goes wrong.
@@ -87,13 +100,15 @@ Known limits in this version:
 - Files over 5 MB, and files that are not UTF-8, open read-only.
 - Tables and properties are shown formatted and are edited as text when you tap them.
 - Images in Markdown notes are not shown.
-- A CSV table shows its first 1,000 rows; the source view has them all.
-- There is no folder browser and no search across notes: Android does not give apps a
-  folder view of Drive.
+- CSV previews show up to 1,000 data rows and 200 columns. Source includes the whole file.
+- Android can give the same file two different addresses. If it appears twice, use
+  Remove from recents on the extra entry. This leaves the file and drafts alone.
+- Home searches recent file names and locations only. There is no folder browser or
+  full-text search across files.
 
 ## Install
 
-Download `pilcrow-0.2.0.apk` from the [latest release](../../releases/latest) and open it on
+Download `pilcrow-0.3.0.apk` from the [latest release](../../releases/latest) and open it on
 the phone. Android asks once for permission to install from that source. Pilcrow needs
 Android 10 or newer.
 
@@ -140,7 +155,7 @@ Pilcrow is one Android activity that hosts a WebView.
 ## Credits
 
 Pilcrow stands on [CodeMirror](https://codemirror.net/) and
-[Lezer](https://lezer.codemirror.net/) by Marijn Haverbeke and contributors, and is set in
+[Lezer](https://lezer.codemirror.net/) by Marijn Haverbeke and contributors, and uses [Fraunces](https://fraunces.undercase.xyz/) for headings and
 [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) from the Braille
 Institute. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

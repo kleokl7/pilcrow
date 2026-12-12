@@ -2,6 +2,8 @@ package dev.pilcrow.editor
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Everything the app does, without Android: which note is open, what the web side is told,
@@ -35,6 +37,10 @@ class Session(
         /** "formatted" or "source". */
         var viewMode: String
         var lineNumbers: Boolean
+        var theme: String
+        var textSize: Int
+        var serif: Boolean
+        var sort: String
     }
 
     private class Pending(val uri: String, val canWrite: Boolean, val fromPicker: Boolean)
@@ -54,6 +60,7 @@ class Session(
     private var openPlace = ""
     private var controller: SaveController? = null
     private var offeredDraftId: String? = null
+    private var pendingTemplate: String? = null
     private var copyBytes: ByteArray? = null
     /** Said by the next web app once it is ready: why the note it would have shown was closed. */
     private var nextNotice: String? = null
@@ -75,7 +82,8 @@ class Session(
     fun onWebReady() {
         webReady = true
         drafts.prune()
-        emit(JSONObject().put("type", "settings").put("viewMode", settings.viewMode).put("lineNumbers", settings.lineNumbers))
+        emit(JSONObject().put("type", "settings").put("viewMode", settings.viewMode).put("lineNumbers", settings.lineNumbers)
+            .put("theme", settings.theme).put("textSize", settings.textSize).put("serif", settings.serif).put("sort", settings.sort))
         val waiting = pending
         pending = null
         if (waiting != null) load(waiting.uri, waiting.canWrite, waiting.fromPicker) else emitHome()
@@ -104,10 +112,18 @@ class Session(
         findingId = null
     }
 
-    fun createNote() {
+    fun createNote(template: String? = null) {
+        val name = when (template) {
+            null -> "Untitled"
+            "daily" -> Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+            "meeting" -> "Meeting notes"
+            "checklist" -> "Checklist"
+            else -> return
+        }
         copyBytes = null
         findingId = null
-        effects.launchCreate("Untitled.md")
+        pendingTemplate = template
+        effects.launchCreate("$name.md")
     }
 
     /** A note chosen in the picker, or handed over by "Open with". */
@@ -139,8 +155,16 @@ class Session(
         emitHome()
     }
 
+    fun setPinned(id: String, pinned: Boolean) {
+        if (openUriString != null) return
+        recents.setPinned(id, pinned)
+        emitHome()
+    }
+
     /** The user chose where to create a file: either a new empty note, or the copy of a conflicted one. */
     fun onCreated(uri: String) {
+        val template = pendingTemplate
+        pendingTemplate = null
         val copy = copyBytes
         copyBytes = null
         if (copy != null) {
@@ -160,10 +184,11 @@ class Session(
         } else {
             controller?.flush()
         }
-        load(uri, canWrite = true, fromPicker = true)
+        load(uri, canWrite = true, fromPicker = true, template = if (copy == null) template else null)
     }
 
     fun onCreateCancelled() {
+        pendingTemplate = null
         copyBytes = null
     }
 
@@ -255,6 +280,17 @@ class Session(
         settings.viewMode = mode
     }
 
+    fun setAppearance(theme: String, textSize: Int, serif: Boolean) {
+        if (theme !in setOf("system", "light", "dark") || textSize !in setOf(15, 17, 19, 21)) return
+        settings.theme = theme
+        settings.textSize = textSize
+        settings.serif = serif
+    }
+
+    fun setSort(sort: String) {
+        if (sort == "latest" || sort == "name" || sort == "oldest") settings.sort = sort
+    }
+
     fun setLineNumbers(on: Boolean) {
         settings.lineNumbers = on
     }
@@ -327,7 +363,7 @@ class Session(
     }
 
     /** @param recentId set when the note was tapped in the recents list. */
-    private fun load(uri: String, canWrite: Boolean, fromPicker: Boolean, recentId: String? = null) {
+    private fun load(uri: String, canWrite: Boolean, fromPicker: Boolean, recentId: String? = null, template: String? = null) {
         // Only the picker's answer can be the note the user went looking for.
         val replaces = if (fromPicker) findingId.also { findingId = null } else null
         val meta: DocMeta
@@ -351,8 +387,10 @@ class Session(
             return
         }
 
-        if (replaces != null && replaces != idOf(uri)) recents.remove(replaces)
-        show(uri, canWrite, meta, bytes)
+        val replaced = replaces?.takeIf { it != idOf(uri) }?.let(recents::find)
+        if (replaced != null) recents.remove(replaced.id)
+        show(uri, canWrite, meta, bytes, template)
+        if (replaced?.pinned == true) recents.setPinned(idOf(uri), true)
     }
 
     /**
@@ -380,7 +418,7 @@ class Session(
     }
 
     /** Puts a file that was just read on screen, in place of whatever was there. */
-    private fun show(uri: String, canWrite: Boolean, meta: DocMeta, bytes: ByteArray) {
+    private fun show(uri: String, canWrite: Boolean, meta: DocMeta, bytes: ByteArray, template: String? = null) {
         retire()
         // Asked every time, also for "Open with": some senders allow it. The list remembers whether it worked.
         val persisted = store.persist(uri, canWrite)
@@ -402,7 +440,10 @@ class Session(
                 val offer = draftToOffer(uri, doc.text)
                 offeredDraftId = offer?.id
                 // The document first, so that the web side has a screen for the save state that follows.
-                emit(documentEvent(doc.text, readOnly = false, notice = null, draftOfferAt = offer?.updatedAt))
+                val event = documentEvent(doc.text, readOnly = false, notice = null, draftOfferAt = offer?.updatedAt)
+                // The editor inserts the template as one undoable change, through the ordinary draft and save path.
+                if (template != null && openKind == "markdown" && doc.text.isEmpty() && offer == null) event.put("template", template)
+                emit(event)
                 controller = SaveController(store, drafts, scheduler, pause) { state ->
                     emit(JSONObject().put("type", "saveState").put("state", state.name.lowercase()))
                 }.also { it.open(uri, meta.name, bytes, meta, doc.eol, doc.bom) }
@@ -435,7 +476,7 @@ class Session(
         recents.list().forEach { recent ->
             rows.put(
                 JSONObject().put("id", recent.id).put("name", recent.name).put("place", recent.place)
-                    .put("openedAt", recent.openedAt)
+                    .put("openedAt", recent.openedAt).put("pinned", recent.pinned)
                     .put("unsavedAt", drafts.unsavedFor(recent.uri)?.first?.updatedAt ?: JSONObject.NULL)
                     .put("lost", !store.hasAccess(recent.uri)),
             )

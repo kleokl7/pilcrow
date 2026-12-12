@@ -1,5 +1,6 @@
 import type { DraftRow } from "../bridge";
 import { displayName, h } from "./dom";
+import { type Icon, icon } from "./icons";
 import { noteRow } from "./home";
 
 export interface Sheet {
@@ -16,19 +17,32 @@ export class Sheets {
 
   open(content: HTMLElement, dismissable = true): Sheet {
     const scrim = h("div", { class: "pc-scrim" });
-    const panel = h("div", { class: "pc-sheet", role: "dialog" }, content);
+    const panel = h("div", { class: "pc-sheet", role: "dialog", "aria-modal": "true", tabindex: "-1",
+      "aria-label": content.querySelector("h2")?.textContent || "Note options" }, content);
+    const previous = document.activeElement;
+    const below = this.top()?.el ?? this.root.querySelector<HTMLElement>(".pc-stage")!;
+    below.inert = true;
     const el = h("div", { class: "pc-sheet-layer" }, scrim, panel);
     const sheet: Sheet = {
       el,
       dismissable,
       close: () => {
+        if (!el.parentNode) return;
         el.remove();
+        below.inert = false;
+        if (previous instanceof HTMLButtonElement) previous.focus({ preventScroll: true });
         this.stack = this.stack.filter((s) => s !== sheet);
       },
     };
-    if (dismissable) scrim.addEventListener("click", sheet.close);
+    if (dismissable) {
+      scrim.addEventListener("click", sheet.close);
+      panel.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") { event.preventDefault(); sheet.close(); }
+      });
+    }
     this.root.append(el);
     this.stack.push(sheet);
+    panel.focus({ preventScroll: true });
     return sheet;
   }
 
@@ -37,14 +51,14 @@ export class Sheets {
   }
 
   closeAll(includeLocked = true) {
-    for (const sheet of [...this.stack]) if (includeLocked || sheet.dismissable) sheet.close();
+    for (const sheet of [...this.stack].reverse()) if (includeLocked || sheet.dismissable) sheet.close();
   }
 }
 
-export function menu(items: { label: string; run(): void }[], close: () => void): HTMLElement {
-  const list = h("div", { class: "pc-menu" });
+export function menu(items: { label: string; icon?: Icon; run(): void }[], close: () => void, title?: string): HTMLElement {
+  const list = h("div", { class: "pc-menu" }, title ? h("h2", {}, title) : null);
   for (const item of items) {
-    const button = h("button", { type: "button", class: "pc-menu-item" }, item.label);
+    const button = h("button", { type: "button", class: "pc-menu-item" }, item.icon ? icon(item.icon) : null, item.label);
     button.addEventListener("click", () => {
       close();
       item.run();
@@ -61,6 +75,7 @@ export function conflictQuestion(answer: (choice: "mine" | "theirs" | "copy") =>
     return button;
   };
   return h("div", { class: "pc-question" },
+    h("h2", {}, "Which version should you keep?"),
     h("p", {}, "This note changed on another device after you opened it."),
     choice("Keep mine", "mine"),
     choice("Load theirs", "theirs"),
@@ -75,6 +90,7 @@ export function lostNote(name: string, on: { find(): void; forget(): void }): HT
   const forget = h("button", { type: "button", class: "pc-btn quiet" }, "Remove from the list");
   forget.addEventListener("click", on.forget);
   return h("div", { class: "pc-question" },
+    h("h2", {}, "File access expired"),
     h("p", {}, `Pilcrow can no longer open ${displayName(name)}.`),
     h("p", { class: "pc-question-more" }, "A note opened from another app, such as Drive, is lent to Pilcrow until Pilcrow closes. Find this one once in the picker and Pilcrow will keep access."),
     find,
@@ -101,7 +117,15 @@ export function draftText(name: string, text: string, on: { copy(): void; remove
   const copy = h("button", { type: "button", class: "pc-btn primary" }, "Copy all");
   copy.addEventListener("click", on.copy);
   const remove = h("button", { type: "button", class: "pc-btn quiet" }, "Delete");
-  remove.addEventListener("click", on.remove);
+  remove.addEventListener("click", () => {
+    const cancel = h("button", { type: "button", class: "pc-btn quiet" }, "Cancel");
+    const confirm = h("button", { type: "button", class: "pc-btn primary" }, "Delete draft");
+    const actions = remove.parentElement!;
+    confirm.addEventListener("click", on.remove);
+    cancel.addEventListener("click", () => { actions.replaceChildren(copy, remove); remove.focus(); });
+    actions.replaceChildren(h("p", {}, "Delete this local draft? The original file will stay where it is."), cancel, confirm);
+    cancel.focus();
+  });
   return h("div", { class: "pc-draft" },
     h("h2", {}, displayName(name)),
     h("pre", { class: "pc-draft-text" }, text),

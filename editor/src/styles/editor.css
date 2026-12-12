@@ -1,10 +1,14 @@
 /* CodeMirror, both modes */
 #app .cm-editor { height: 100%; background: var(--paper); color: var(--ink); }
 #app .cm-editor.cm-focused { outline: none; }
-#app .cm-scroller { overflow: auto; font-family: var(--ui); font-size: 17px; line-height: 1.5; -webkit-overflow-scrolling: touch; }
-#app .cm-content { padding: 6px 0 40vh; caret-color: var(--caret); }
+#app .cm-scroller { overflow: auto; font-family: var(--note-font); font-size: var(--text-size); line-height: 1.55; -webkit-overflow-scrolling: touch; }
+#app .cm-content { padding: 17px 0 40vh; caret-color: var(--caret); }
 #app .cm-line { padding: 0 18px 0 34px; }
 #app .cm-cursor, #app .cm-dropCursor { border-left: 2px solid var(--caret); margin-left: -1px; }
+#app .cm-placeholder { color: var(--ink-3); }
+@media (min-width: 800px) {
+  #app .cm-content { flex: none; width: 800px; min-width: 0; margin-inline: auto; }
+}
 /* The plain colours are for a WebView older than Chrome 111, which has no color-mix; see the end of this file. */
 #app .cm-selectionBackground, #app .cm-content ::selection { background: rgba(193, 95, 60, 0.24) !important; }
 #app .cm-panels { background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--rule); font-family: var(--ui); }
@@ -13,7 +17,7 @@
 #app .cm-searchMatch-selected { background: rgba(193, 95, 60, 0.55); }
 
 /* ---------- The find bar: CodeMirror's search panel, with fields and buttons sized for a thumb ---------- */
-#app .pc-find { padding: 2px 4px 2px 12px; }
+#app .pc-find { padding: 5px 6px 4px 12px; }
 #app .pc-find-row { display: flex; align-items: center; min-height: 46px; }
 #app .pc-find-row[hidden] { display: none; }
 #app .pc-find-input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; outline: none; background: var(--surface); font-size: 16px; caret-color: var(--caret); }
@@ -27,8 +31,16 @@
 #app .pc-find-do { flex: none; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font-size: 14.5px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--rule); }
 #app .pc-find-do:active { background: var(--surface); }
 
+#app .pc-find-options { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px 0; }
+#app .pc-find-options .pc-find-do { font-size: 13px; height: 32px; padding: 0 9px; color: var(--ink-2); }
+#app .pc-find-options [aria-pressed="true"] { color: var(--mark); background: var(--mark-tint); box-shadow: none; }
+#app .pc-find-count { margin-left: auto; }
+@media (max-height: 360px) {
+  .pc-editor-screen:has(.pc-find) .pc-toolbar { display: none; }
+}
+
 /* Source view: the note exactly as it is stored */
-#app .pc-source .cm-scroller { font-family: var(--mono); font-size: 14px; line-height: 1.6; }
+#app .pc-source .cm-scroller { font-family: var(--mono); font-size: calc(var(--text-size) - 2px); line-height: 1.6; }
 #app .pc-source .cm-line { padding: 0 14px 0 18px; }
 .pc-tok-mark { color: var(--mark); }
 .pc-tok-dim { color: var(--ink-2); }
@@ -41,15 +53,16 @@
 .pc-mark { color: var(--mark); font-weight: 400; font-style: normal; }
 
 /* Headings. --lh is the height of one text line, --pt the space above it; the margin mark needs both. */
-.pc-h1 { font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.012em; padding-top: 0 !important; padding-bottom: 2px !important; --lh: 33.6px; --pt: 0px; }
-.pc-h2 { font-size: 21px; line-height: 1.3; font-weight: 700; padding-top: 4px !important; padding-bottom: 0 !important; --lh: 27.3px; --pt: 4px; }
-.pc-h3 { font-size: 18px; line-height: 1.35; font-weight: 700; padding-top: 2px !important; padding-bottom: 0 !important; --lh: 24.3px; --pt: 2px; }
-.pc-quote { --lh: 25.5px; --pt: 0px; padding-left: 50px !important; color: var(--ink-2); background-image: linear-gradient(var(--ink-3), var(--ink-3)); background-size: 3px 100%; background-position: 34px 0; background-repeat: no-repeat; }
+.pc-h1, .pc-h2, .pc-h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.033em; }
+.pc-h1 { font-size: 1.78em; line-height: 1.2; padding-bottom: 2px !important; --lh: calc(var(--text-size) * 2.14); }
+.pc-h2 { font-size: 1.35em; line-height: 1.3; padding-top: 4px !important; --lh: calc(var(--text-size) * 1.755); --pt: 4px; }
+.pc-h3 { font-size: 1.13em; line-height: 1.35; padding-top: 2px !important; --lh: calc(var(--text-size) * 1.526); --pt: 2px; }
+.pc-quote { padding-left: 50px !important; color: var(--ink-2); background-image: linear-gradient(var(--primary), var(--primary)); background-size: 3px 100%; background-position: 34px 0; background-repeat: no-repeat; }
 
 /* The mark of the line the cursor is on hangs in the margin, so the words never jump sideways. */
 #app .pc-formatted .cm-line[data-mark]::before {
   content: attr(data-mark);
-  position: absolute; left: 0; top: var(--pt, 0px); width: 28px; height: var(--lh, 25.5px);
+  position: absolute; left: 0; top: var(--pt, 0px); width: 28px; height: var(--lh, calc(var(--text-size) * 1.55));
   display: flex; align-items: center; justify-content: flex-end;
   font: 400 13px/1 var(--mono); letter-spacing: 0; color: var(--mark);
 }
@@ -57,7 +70,7 @@
 .pc-strong { font-weight: 700; }
 .pc-em { font-style: italic; }
 .pc-strike { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--ink-2); }
-.pc-code { font-family: var(--mono); font-size: 0.88em; background: var(--surface); border-radius: 4px; padding: 1px 4px; }
+span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; background: var(--surface); border-radius: 4px; padding: 1px 4px; }
 .pc-link { color: var(--mark); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .pc-wikilink { color: var(--mark); text-decoration: underline dotted; text-underline-offset: 3px; }
 
@@ -72,35 +85,36 @@
 .pc-bullet { display: inline-block; width: 12px; height: 1em; position: relative; vertical-align: baseline; }
 .pc-bullet::before { content: ""; position: absolute; left: 2px; top: 0.52em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); }
 .pc-check { display: inline-block; box-sizing: border-box; width: 19px; height: 19px; margin-right: 7px; vertical-align: -3.5px; border: 1.6px solid var(--ink-3); border-radius: 5.5px; cursor: pointer; }
-.pc-check-on { background: var(--mark) center / 13px 13px no-repeat; border-color: var(--mark);
+.pc-check-on { background: #33735e center / 13px 13px no-repeat; border-color: #33735e;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.4l3 3 6-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-.pc-task-done { color: var(--ink-3); }
+.pc-task-done { color: var(--ink-2); }
 .pc-done-text { text-decoration: line-through; text-decoration-thickness: 1px; }
 
-.pc-codeblock { font-family: var(--mono); font-size: 14.5px; background-color: var(--surface); }
+.pc-codeblock { font-family: var(--mono); font-size: calc(var(--text-size) - 2px); background-color: var(--surface); }
 .pc-rule { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
-.pc-table-source, .pc-frontmatter { font-family: var(--mono); font-size: 13.5px; }
+.pc-table-source, .pc-frontmatter { font-family: var(--mono); font-size: calc(var(--text-size) - 3px); }
 .pc-frontmatter { color: var(--ink-2); }
 
 /* Tables and properties, drawn as blocks while the cursor is elsewhere */
 .pc-table-wrap { margin: 4px 0 6px; padding: 0 18px 0 34px; overflow-x: auto; -webkit-overflow-scrolling: touch; cursor: text; }
-.pc-table { border-collapse: collapse; min-width: 100%; font-size: 14.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.pc-table th { text-align: left; font-weight: 600; white-space: nowrap; padding: 5px 14px 6px 0; border-bottom: 1.5px solid var(--ink); }
-.pc-table td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-.pc-table th:last-child, .pc-table td:last-child { padding-right: 0; }
-.pc-props { margin: 2px 18px 12px 18px; padding: 7px 12px 7px 16px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font-size: 13.5px; line-height: 1.5; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.pc-table { border-collapse: collapse; min-width: 100%; font-size: calc(var(--text-size) - 2px); line-height: 1.35; font-variant-numeric: tabular-nums; }
+.pc-table th { text-align: left; font-weight: 600; white-space: nowrap; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.pc-table td { padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.pc-table th:first-child { border-radius: 9px 0 0; }
+.pc-table th:last-child { border-radius: 0 9px 0 0; }
+.pc-props { margin: 2px 18px 0 34px; padding: 7px 12px 7px 16px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font: 14px/1.5 var(--ui); cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
 .pc-props::after { content: ""; width: 7px; height: 7px; margin: -3px 3px 0 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
 
 /* ---------- Line numbers: in the margin the text already leaves on the left ----------
    --lh is the height of the line's first row and --pt the space above it, as for the margin marks.
    On the cursor line of a heading or quote the mark takes the margin; the number comes back when the cursor leaves. */
-#app .pc-source.pc-lines .cm-line { position: relative; padding-left: 34px; --lh: 22.4px; }
+#app .pc-source.pc-lines .cm-line { position: relative; padding-left: 34px; --lh: calc((var(--text-size) - 2px) * 1.6); }
 #app .pc-formatted .cm-line[data-li="task"] { --pt: 3px; }
-.pc-codeblock { --lh: 21.75px; }
-.pc-table-source, .pc-frontmatter { --lh: 20.25px; }
+.pc-codeblock { --lh: calc((var(--text-size) - 2px) * 1.55); }
+.pc-table-source, .pc-frontmatter { --lh: calc((var(--text-size) - 3px) * 1.55); }
 #app .pc-lines .cm-line[data-ln]:not([data-mark])::before {
   content: attr(data-ln);
-  position: absolute; left: 0; top: var(--pt, 0px); width: 28px; height: var(--lh, 25.5px);
+  position: absolute; left: 0; top: var(--pt, 0px); width: 28px; height: var(--lh, calc(var(--text-size) * 1.55));
   display: flex; align-items: center; justify-content: flex-end;
   font: 400 11px/1 var(--mono); letter-spacing: 0; text-indent: 0; font-variant-numeric: tabular-nums;
   color: var(--ink-3); pointer-events: none;

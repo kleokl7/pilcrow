@@ -81,8 +81,9 @@ function findPanel(view: EditorView): Panel {
   if (replace) replace.value = query.replace;
 
   /** Takes the word from the fields. With `jump`, the selection goes to the first match from where it is. */
-  const commit = (jump: boolean) => {
-    const next = new SearchQuery({ search: find.value, replace: replace?.value ?? "", literal: true });
+  const commit = (jump: boolean, flags: { caseSensitive?: boolean; wholeWord?: boolean } = {}) => {
+    const next = new SearchQuery({ search: find.value, replace: replace?.value ?? "", literal: true,
+      caseSensitive: query.caseSensitive, wholeWord: query.wholeWord, ...flags });
     if (next.eq(query)) return;
     query = next;
     const match = jump && next.valid ? matchFrom(view.state, next, view.state.selection.main.from) : null;
@@ -107,15 +108,22 @@ function findPanel(view: EditorView): Panel {
     : null;
   showReplace?.setAttribute("aria-expanded", "false");
 
+  const option = (label: string, key: "caseSensitive" | "wholeWord") => {
+    const toggle = action(label, () => commit(true, { [key]: !query[key] }));
+    toggle.setAttribute("aria-pressed", String(query[key]));
+    return toggle;
+  };
+  const matchCase = option("Match case", "caseSensitive");
+  const whole = option("Whole word", "wholeWord");
   const dom = h("div", { class: "pc-find", role: "search" },
     h("div", { class: "pc-find-row" },
       find,
-      count,
       button("Previous match", ICON_UP, () => findPrevious(view)),
       button("Next match", ICON_DOWN, () => findNext(view)),
       showReplace,
       button("Close find", ICON_CLOSE, () => closeSearchPanel(view)),
     ),
+    h("div", { class: "pc-find-options" }, matchCase, whole, count),
     replaceRow,
   );
 
@@ -144,6 +152,8 @@ function findPanel(view: EditorView): Panel {
         find.value = now.search;
         if (replace) replace.value = now.replace;
       }
+      matchCase.setAttribute("aria-pressed", String(query.caseSensitive));
+      whole.setAttribute("aria-pressed", String(query.wholeWord));
       // Counting reads the note. Scrolling and focus changes come through here too, and change no number.
       if (asked || update.docChanged || update.selectionSet || getSearchQuery(update.startState) !== now) count.textContent = countText(update.state);
     },

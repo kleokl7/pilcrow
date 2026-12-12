@@ -20,6 +20,10 @@ class SessionTest {
     private val settings = object : Session.Settings {
         override var viewMode = "formatted"
         override var lineNumbers = false
+        override var theme = "system"
+        override var textSize = 17
+        override var serif = false
+        override var sort = "latest"
     }
     private val drafts: DraftStore by lazy { DraftStore(tmp.newFolder("drafts")) { clock.now + 50_000 } }
     private val recents: RecentsStore by lazy { RecentsStore(File(tmp.root, "recents.json")) }
@@ -536,11 +540,11 @@ class SessionTest {
     @Test fun `event json uses the field names of the bridge contract`() {
         openNote()
         assertEquals(setOf("type", "token", "name", "kind", "place", "text", "readOnly", "notice", "draftOfferAt", "cursor", "top"), last("document").fieldNames())
-        assertEquals(setOf("type", "viewMode", "lineNumbers"), last("settings").fieldNames())
+        assertEquals(setOf("type", "viewMode", "lineNumbers", "theme", "textSize", "serif", "sort"), last("settings").fieldNames())
         assertEquals(setOf("type", "state"), last("saveState").fieldNames())
         session.closeDocument()
         assertEquals(setOf("type", "recents"), last("home").fieldNames())
-        assertEquals(setOf("id", "name", "place", "openedAt", "unsavedAt", "lost"), last("home").getJSONArray("recents").getJSONObject(0).fieldNames())
+        assertEquals(setOf("id", "name", "place", "openedAt", "unsavedAt", "lost", "pinned"), last("home").getJSONArray("recents").getJSONObject(0).fieldNames())
         drive.lost += uri
         session.openRecent(idOf(uri))
         assertEquals(setOf("type", "id", "name"), last("lost").fieldNames())
@@ -723,5 +727,74 @@ class SessionTest {
         assertFalse(last("document").isNull("draftOfferAt"))
         session.answerDraftOffer(true)
         assertEquals("my unsaved words\n", last("document").getString("text"))
+    }
+
+    @Test fun `a template belongs to one new empty document and saves like typed text`() {
+        session.onWebReady()
+        drive.put(uri, "Checklist.md", byteArrayOf())
+        session.createNote("checklist")
+        assertEquals("Checklist.md", fx.created)
+        session.onCreated(uri)
+        assertEquals("checklist", last("document").getString("template"))
+        type("# Checklist\n\n- [ ] ")
+        session.closeDocument()
+        assertEquals("# Checklist\n\n- [ ] ", drive.bytes(uri).decodeToString())
+        session.openRecent(idOf(uri))
+        assertFalse(last("document").has("template"))
+    }
+
+    @Test fun `cancelled or unknown templates never fill a blank note`() {
+        session.onWebReady()
+        session.createNote("unknown")
+        assertNull(fx.created)
+        session.createNote("meeting")
+        session.onCreateCancelled()
+        session.createNote()
+        drive.put(uri, "Blank.md", byteArrayOf())
+        session.onCreated(uri)
+        assertFalse(last("document").has("template"))
+    }
+
+    @Test fun `templates do not compete with existing text or recovery offers`() {
+        session.onWebReady()
+        drive.put(uri, "Existing.md", "important".toByteArray())
+        session.createNote("meeting")
+        session.onCreated(uri)
+        assertFalse(last("document").has("template"))
+        session.closeDocument()
+        drive.put(uri, "Existing.md", byteArrayOf())
+        drafts.put(uri, "Existing.md", "earlier draft")
+        session.createNote("daily")
+        session.onCreated(uri)
+        assertFalse(last("document").has("template"))
+        assertFalse(last("document").isNull("draftOfferAt"))
+        assertEquals(0, drive.writes)
+    }
+
+    @Test fun `pinning refreshes home and reconnecting keeps a pin`() {
+        recents.touch(uri, "One.md", "Drive", false, 1)
+        session.onWebReady()
+        session.setPinned(idOf(uri), true)
+        assertTrue(last("home").getJSONArray("recents").getJSONObject(0).getBoolean("pinned"))
+        session.findAgain(idOf(uri))
+        val fresh = "content://drive/2"
+        drive.put(fresh, "One.md", byteArrayOf())
+        session.openUri(fresh, canWrite = true, fromPicker = true)
+        assertTrue(recents.find(idOf(fresh))!!.pinned)
+        assertNull(recents.find(idOf(uri)))
+    }
+
+    @Test fun `appearance and sort are checked and sent to the next page`() {
+        session.setAppearance("dark", 19, true)
+        session.setSort("name")
+        session.setAppearance("unknown", 17, false)
+        session.setAppearance("light", -1, false)
+        session.setSort("unknown")
+        session.onWebReady()
+        val prefs = last("settings")
+        assertEquals("dark", prefs.getString("theme"))
+        assertEquals(19, prefs.getInt("textSize"))
+        assertTrue(prefs.getBoolean("serif"))
+        assertEquals("name", prefs.getString("sort"))
     }
 }

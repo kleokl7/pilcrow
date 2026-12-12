@@ -4,6 +4,7 @@ import "@fontsource/atkinson-hyperlegible-next/600.css";
 import "@fontsource/atkinson-hyperlegible-next/700.css";
 import "@fontsource/atkinson-hyperlegible-mono/400.css";
 import "@fontsource/atkinson-hyperlegible-mono/600.css";
+import "@fontsource/fraunces/600.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/editor.css";
@@ -17,7 +18,7 @@ const root = document.getElementById("app")!;
 
 /**
  * A pretend Android side, for the browser: ?demo shows Home with sample notes,
- * ?demo&screen=editor|source|conflict|drafts|lost|html|svg|csv jumps to that state, &theme=light|dark forces a theme,
+ * ?demo&screen=empty|editor|source|conflict|drafts|lost|html|svg|csv jumps to that state, &theme=light|dark forces a theme,
  * &lines turns line numbers on.
  */
 function demoNative(): NativeApi {
@@ -41,6 +42,7 @@ function demoNative(): NativeApi {
     svg: { name: "Logo.svg", kind: "svg", text: SAMPLE_SVG },
     csv: { name: "Trip budget.csv", kind: "csv", text: SAMPLE_CSV },
   };
+  if (params.get("screen") === "empty") recents = [];
   const home = () => send({ type: "home", recents });
   let opened = 0;
   const open = (text = SAMPLE_NOTE, name = "Weekly review.md", kind: DocKind = "markdown") =>
@@ -51,7 +53,7 @@ function demoNative(): NativeApi {
   return {
     ...createFakeNative([]),
     ready() {
-      send({ type: "settings", viewMode, lineNumbers });
+      send({ type: "settings", viewMode, lineNumbers, theme: theme === "light" || theme === "dark" ? theme : "system" });
       home();
       const screen = params.get("screen");
       if (screen === "editor" || screen === "source" || screen === "conflict") {
@@ -72,7 +74,7 @@ function demoNative(): NativeApi {
       const recent = recents.find((r) => r.id === id);
       if (recent?.lost) send({ type: "lost", id, name: recent.name });
       else if (id in FILES) openFile(id);
-      else open();
+      else open(SAMPLE_NOTE, recent?.name);
     },
     findAgain(id) {
       recents = recents.map((r) => (r.id === id ? { ...r, lost: false, openedAt: Date.now() } : r));
@@ -81,6 +83,14 @@ function demoNative(): NativeApi {
     forgetRecent(id) {
       recents = recents.filter((r) => r.id !== id);
       home();
+    },
+    setPinned(id, pinned) {
+      recents = recents.map(r => r.id === id ? { ...r, pinned } : r);
+      home();
+    },
+    createFromTemplate(template) {
+      send({ type: "document", token: `demo${++opened}`, name: template + ".md", kind: "markdown", place: "This phone", text: "",
+        readOnly: false, notice: null, draftOfferAt: null, cursor: 0, top: 0, template });
     },
     createNote: () => open("", "Untitled.md"),
     closeDocument: home,
@@ -104,8 +114,6 @@ function demoNative(): NativeApi {
 }
 
 const theme = params.get("theme");
-if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
-
 const native = nativeFromWindow() ?? (params.has("demo") ? demoNative() : null);
 if (native) mountApp(root, native);
 else root.textContent = "Pilcrow runs inside its Android app. Add ?demo to the address to try it in a browser.";

@@ -16,6 +16,10 @@ class BridgeTest {
     private val settings = object : Session.Settings {
         override var viewMode = "formatted"
         override var lineNumbers = false
+        override var theme = "system"
+        override var textSize = 17
+        override var serif = false
+        override var sort = "latest"
     }
     private val fx = object : Session.Effects {
         val urls = ArrayList<String>()
@@ -60,6 +64,10 @@ class BridgeTest {
         assertFalse(bridge.receive("[]"))
         assertFalse(bridge.receive("""{"args":[]}"""))
         assertFalse(bridge.receive(message("noSuchCall")))
+        assertFalse(bridge.receive(message("setAppearance", "dark", "17", true)))
+        assertFalse(bridge.receive(message("setPinned", "id", "true")))
+        assertFalse(bridge.receive(message("createFromTemplate", 4)))
+        assertFalse(bridge.receive(message("setSort", false)))
         assertFalse(bridge.receive(message("openRecent")))
         assertFalse(bridge.receive(message("openRecent", 42)))
         assertFalse(bridge.receive(message("setLineNumbers", "yes")))
@@ -72,7 +80,9 @@ class BridgeTest {
     }
 
     @Test fun `every call of the web app's NativeApi is understood`() {
-        val calls = mapOf(
+        val calls = mapOf<String, List<Any>>(
+            "setAppearance" to listOf("dark", 17, false), "setSort" to listOf("latest"),
+            "setPinned" to listOf("id", true), "createFromTemplate" to listOf("daily"),
             "ready" to listOf(), "openPicker" to listOf(), "createNote" to listOf(), "openRecent" to listOf("id"),
             "findAgain" to listOf("id"), "forgetRecent" to listOf("id"), "docChanged" to listOf("t1", "text"),
             "closeDocument" to listOf(), "retrySave" to listOf(), "resolveConflict" to listOf("mine"),

@@ -1,3 +1,4 @@
+import { ensureSyntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { blockField, blockPreview, countProperties, parseTable, renderInline } from "../src/editor/blocks";
@@ -5,7 +6,12 @@ import { markdownLanguage } from "../src/editor/setup";
 import { describe_ } from "./helpers/decos";
 
 function stateWith(doc: string, cursor: number) {
-  return EditorState.create({ doc, selection: { anchor: cursor }, extensions: [markdownLanguage(), blockPreview({ marks: "hide" })] });
+  const state = EditorState.create({ doc, selection: { anchor: cursor }, extensions: [markdownLanguage(), blockPreview({ marks: "hide" })] });
+  // On a busy worker CodeMirror can stop parsing before it reaches the table. These fixtures
+  // have no mounted view to finish the parse in the background and publish the new tree.
+  if (syntaxTreeAvailable(state, doc.length)) return state;
+  ensureSyntaxTree(state, doc.length, 5000);
+  return state.update({}).state;
 }
 const blockDecos = (doc: string, cursor: number) => describe_(stateWith(doc, cursor).field(blockField));
 const textOf = (fragment: DocumentFragment) => {

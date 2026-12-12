@@ -10,7 +10,7 @@ import java.io.File
  */
 data class Recent(
     val id: String, val uri: String, val name: String, val place: String, val openedAt: Long, val persisted: Boolean,
-    val cursor: Int = 0, val top: Int = 0,
+    val cursor: Int = 0, val top: Int = 0, val pinned: Boolean = false,
 )
 
 /** The notes opened last, newest first. */
@@ -22,8 +22,8 @@ class RecentsStore(private val file: File) {
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
                 Recent(o.getString("id"), o.getString("uri"), o.getString("name"), o.optString("place", ""),
-                    o.getLong("openedAt"), o.optBoolean("persisted", false), o.optInt("cursor", 0), o.optInt("top", 0))
-            }.sortedByDescending { it.openedAt }.take(MAX)
+                    o.getLong("openedAt"), o.optBoolean("persisted", false), o.optInt("cursor", 0), o.optInt("top", 0), o.optBoolean("pinned"))
+            }.retained()
         } catch (e: Exception) {
             emptyList()
         }
@@ -32,7 +32,13 @@ class RecentsStore(private val file: File) {
         val id = idOf(uri)
         val all = list()
         val old = all.firstOrNull { it.id == id }
-        save(listOf(Recent(id, uri, name, place, at, persisted, old?.cursor ?: 0, old?.top ?: 0)) + all.filter { it.id != id })
+        save(listOf(Recent(id, uri, name, place, at, persisted, old?.cursor ?: 0, old?.top ?: 0, old?.pinned ?: false)) + all.filter { it.id != id })
+    }
+
+    fun setPinned(id: String, pinned: Boolean) {
+        val all = list()
+        if (all.none { it.id == id && it.pinned != pinned }) return
+        save(all.map { if (it.id == id) it.copy(pinned = pinned) else it })
     }
 
     fun setPosition(id: String, cursor: Int, top: Int) {
@@ -47,11 +53,17 @@ class RecentsStore(private val file: File) {
 
     fun find(id: String): Recent? = list().firstOrNull { it.id == id }
 
+    // Pins keep their place even when twenty more files have been opened.
+    private fun List<Recent>.retained(): List<Recent> {
+        var ordinary = 0
+        return sortedByDescending { it.openedAt }.filter { it.pinned || ++ordinary <= MAX }
+    }
+
     private fun save(recents: List<Recent>) {
         val array = JSONArray()
-        recents.sortedByDescending { it.openedAt }.take(MAX).forEach {
+        recents.retained().forEach {
             array.put(JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name).put("place", it.place)
-                .put("openedAt", it.openedAt).put("persisted", it.persisted).put("cursor", it.cursor).put("top", it.top))
+                .put("openedAt", it.openedAt).put("persisted", it.persisted).put("cursor", it.cursor).put("top", it.top).put("pinned", it.pinned))
         }
         file.parentFile?.mkdirs()
         writeAtomically(file, array.toString())

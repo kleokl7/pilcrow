@@ -82,4 +82,30 @@ class RecentsStoreTest {
         store.touch("content://a/1", "One.md", "Drive", true, 100)
         assertEquals(listOf("recents.json"), tmp.root.list()!!.toList())
     }
+
+    @Test fun pinsSurviveReopensAndNormalEviction() {
+        val uri = "content://a/pinned"
+        store.touch(uri, "Old.md", "Drive", true, 1)
+        store.setPosition(idOf(uri), 20, 10)
+        store.setPinned(idOf(uri), true)
+        store.touch(uri, "New.md", "Drive", true, 2)
+        for (i in 3..30) store.touch("content://a/$i", "$i.md", "Drive", true, i.toLong())
+        val again = RecentsStore(File(tmp.root, "recents.json"))
+        assertEquals(21, again.list().size)
+        val pin = again.find(idOf(uri))!!
+        assertTrue(pin.pinned)
+        assertEquals(20, pin.cursor)
+        assertEquals("New.md", pin.name)
+        again.setPinned(idOf(uri), false)
+        assertEquals(20, store.list().size)
+    }
+
+    @Test fun oldEntriesWithoutAPinFlagStillOpen() {
+        val file = File(tmp.root, "recents.json")
+        file.writeText("""[{"id":"a","uri":"content://a","name":"Old.md","openedAt":10,"cursor":4}]""")
+        assertEquals(4, store.find("a")!!.cursor)
+        assertEquals(false, store.find("a")!!.pinned)
+        store.setPinned("a", true)
+        assertTrue(RecentsStore(file).find("a")!!.pinned)
+    }
 }

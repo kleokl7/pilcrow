@@ -1,8 +1,11 @@
-import { type NativeApi, type NativeEvent, type RecentNote, installDispatcher } from "../bridge";
+import { type Appearance, type NativeApi, type NativeEvent, type RecentNote, installDispatcher } from "../bridge";
 import type { ViewMode } from "../editor/setup";
-import { h } from "./dom";
+import { appearancePanel } from "./appearance";
+import { displayName, h } from "./dom";
+import { outline } from "./outline";
+import { insertTemplate, templateList } from "./templates";
 import { type EditorScreen, renderEditorScreen } from "./editor-screen";
-import { renderHome } from "./home";
+import { type LibraryState, renderHome, sortLabels } from "./home";
 import { type Sheet, Sheets, conflictQuestion, draftList, draftText, lostNote, menu } from "./sheets";
 
 /** How long a one-line notice stays on screen. */
@@ -16,6 +19,23 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
   let lineNumbers = false;
   let recents: RecentNote[] = [];
   let screen: EditorScreen | null = null;
+  let home: ReturnType<typeof renderHome> | null = null;
+  const library: LibraryState = { query: "", sort: "latest" };
+  const appearance: Appearance = { theme: "system", textSize: 17, serif: false };
+  const applyAppearance = () => {
+    const { theme, textSize, serif } = appearance;
+    if (theme === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.dataset.theme = theme;
+    root.style.setProperty("--text-size", textSize + "px");
+    root.style.setProperty("--note-font", serif ? "var(--serif)" : "var(--ui)");
+    screen?.editor.view.requestMeasure();
+  };
+  const openAppearance = () => {
+    const sheet = sheets.open(appearancePanel(appearance, () => {
+      applyAppearance();
+      native.setAppearance(appearance.theme, appearance.textSize, appearance.serif);
+    }, () => sheet.close()));
+  };
   let conflict: Sheet | null = null;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -46,20 +66,52 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
     screen = null;
     conflict = null;
     sheets.closeAll();
-    show(renderHome(recents, {
+    home = renderHome(recents, library, {
       onOpen: () => native.openPicker(),
       onNew: () => native.createNote(),
+      onTemplate: (id) => native.createFromTemplate(id),
       onRecent: (id) => native.openRecent(id),
-      onMenu: () => {
-        const sheet = sheets.open(menu([{ label: "Recent drafts", run: openDrafts }], () => sheet.close()));
+      onDrafts: openDrafts,
+      onSort: () => {
+        const items = (Object.keys(sortLabels) as (keyof typeof sortLabels)[]).map((sort) => ({
+          label: sortLabels[sort],
+          icon: library.sort === sort ? "check" as const : undefined,
+          run: () => {
+            library.sort = sort;
+            native.setSort(sort);
+            showHome();
+          },
+        }));
+        const sheet = sheets.open(menu(items, () => sheet.close(), "Sort notes"));
       },
-    }));
+      onOptions: (note) => {
+        const sheet = sheets.open(menu([
+          { label: note.pinned ? "Unpin note" : "Pin note", icon: note.pinned ? "unpin" : "pin", run: () => native.setPinned(note.id, !note.pinned) },
+          { label: "Remove from recents", icon: "remove", run: () => native.forgetRecent(note.id) },
+        ], () => sheet.close(), note.name));
+      },
+      onMenu: () => {
+        const sheet = sheets.open(menu([
+          { label: "New from template", icon: "templates", run: () => {
+            const templates = sheets.open(templateList((id) => { templates.close(); native.createFromTemplate(id); }));
+          } },
+          { label: "Recent drafts", icon: "history", run: openDrafts },
+          { label: "Appearance", icon: "appearance", run: openAppearance },
+        ], () => sheet.close(), "Pilcrow"));
+      },
+    });
+    show(home.el);
   };
 
   const showDocument = (event: Extract<NativeEvent, { type: "document" }>) => {
     screen?.destroy();
     conflict = null;
     sheets.closeAll();
+    home = null;
+    const openOutline = () => {
+      current.closeFind();
+      const sheet = sheets.open(outline(current.editor.view, () => sheet.close()));
+    };
     const current = renderEditorScreen({
       name: event.name,
       kind: event.kind,
@@ -73,11 +125,13 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       notice: event.notice,
       draftOfferAt: event.draftOfferAt,
       onBack: closeDocument,
+      onOutline: openOutline,
       onMenu: () => {
         const sheet = sheets.open(menu([
-          { label: "Find in note", run: () => current.find() },
-          { label: current.otherViewLabel(), run: () => current.toggleMode() },
+          { label: "Find in note", icon: "search", run: () => current.find() },
+          { label: current.otherViewLabel(), icon: "code", run: () => current.toggleMode() },
           {
+            icon: "lines",
             label: lineNumbers ? "Hide line numbers" : "Show line numbers",
             run: () => {
               lineNumbers = !lineNumbers;
@@ -85,8 +139,10 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
               native.setLineNumbers(lineNumbers);
             },
           },
-          { label: "Recent drafts", run: openDrafts },
-        ], () => sheet.close()));
+          { label: "Copy all text", icon: "copy", run: () => native.copyText(current.editor.getText()) },
+          { label: "Recent drafts", icon: "history", run: openDrafts },
+          { label: "Appearance", icon: "appearance", run: openAppearance },
+        ], () => sheet.close(), displayName(event.name)));
       },
       onMode: (mode) => {
         viewMode = mode;
@@ -102,6 +158,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
     });
     screen = current;
     show(current.el);
+    if (event.template && event.kind === "markdown" && event.draftOfferAt === null) insertTemplate(current.editor, event.template);
   };
 
   const toast = (message: string) => {
@@ -116,6 +173,11 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       case "settings":
         viewMode = event.viewMode;
         lineNumbers = event.lineNumbers;
+        library.sort = event.sort ?? "latest";
+        appearance.theme = event.theme ?? "system";
+        appearance.textSize = event.textSize ?? 17;
+        appearance.serif = event.serif ?? false;
+        applyAppearance();
         break;
       case "home":
         recents = event.recents;
@@ -175,7 +237,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
           if (top.dismissable) top.close();
         } else if (screen) {
           if (!screen.closeFind()) closeDocument();
-        } else {
+        } else if (!home?.clearSearch()) {
           native.exitApp();
         }
         break;

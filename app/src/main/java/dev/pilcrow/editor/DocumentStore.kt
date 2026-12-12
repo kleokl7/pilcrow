@@ -3,10 +3,10 @@ package dev.pilcrow.editor
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import java.io.IOException
 
 data class DocMeta(val name: String, val size: Long?, val lastModified: Long?, val mime: String?)
@@ -44,7 +44,7 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
         }
 
     override fun meta(uri: String): DocMeta = guarded {
-        val u = Uri.parse(uri)
+        val u = uri.toUri()
         var name = u.lastPathSegment ?: "Untitled.md"
         var size: Long? = null
         var modified: Long? = null
@@ -60,11 +60,11 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
     }
 
     override fun read(uri: String): ByteArray = guarded {
-        resolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() } ?: throw IOException("No stream for $uri")
+        resolver.openInputStream(uri.toUri())?.use { it.readBytes() } ?: throw IOException("No stream for $uri")
     }
 
     override fun write(uri: String, bytes: ByteArray) = guarded {
-        val u = Uri.parse(uri)
+        val u = uri.toUri()
         var last: Exception? = null
         // Which mode truncates and works is up to the provider, so try them in turn.
         for (mode in WRITE_MODES) {
@@ -85,7 +85,7 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
     }
 
     override fun persist(uri: String, canWrite: Boolean): Boolean {
-        val u = Uri.parse(uri)
+        val u = uri.toUri()
         val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
         // Asking for more than was granted fails as a whole. A file lent read-only must still be kept for reading.
         val asks = if (canWrite) listOf(read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, read) else listOf(read)
@@ -102,7 +102,7 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
     override fun hasAccess(uri: String): Boolean =
         try {
             // Counts both kinds of grant: kept ones, and ones lent for as long as the app is open.
-            context.checkUriPermission(Uri.parse(uri), Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+            context.checkUriPermission(uri.toUri(), Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
                 PackageManager.PERMISSION_GRANTED
         } catch (e: Exception) {
             // Unknown: say yes, and let opening the note find out.
@@ -110,7 +110,7 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
         }
 
     override fun providerLabel(uri: String): String {
-        val authority = Uri.parse(uri).authority ?: return ""
+        val authority = uri.toUri().authority ?: return ""
         return when {
             authority.startsWith("com.google.android.apps.docs") -> "Drive"
             authority.startsWith("com.android.externalstorage") -> "This phone"

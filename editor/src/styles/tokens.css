@@ -1,51 +1,123 @@
-/* Warm paper palette. Light and dark follow the system. */
 :root {
   --ui: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --display: "Fraunces", Georgia, serif;
+  --serif: Georgia, "Noto Serif", serif;
+  --text-size: 17px;
+  --note-font: var(--ui);
+  --paper: #fcfaf5;
+  --surface: #f1eee6;
+  --key: #fffefa;
+  --ink: #222f2d;
+  --ink-2: #596562;
+  --ink-3: #737e79;
+  --rule: #e4e3db;
+  --line: #cfd3c9;
+  --mark: #ad4928;
+  --mark-tint: #fae6d9;
+  --wash: #faf0e7;
+  --caret: #b84823;
+  --primary: #bd502b;
+  --on-primary: #fff;
+  --sage: #deede6;
+  --green: #296652;
+  --blue: #435f83;
+  --blue-bg: #e5ecf6;
+  --plum: #765685;
+  --plum-bg: #f0e8f4;
 
-  --paper: #F9F3E7;
-  --surface: #F0E9DA;
-  --key: #FFFBF2;
-  --ink: #34322C;
-  --ink-2: #6E6A5C;
-  --ink-3: #9A9684;
-  --rule: #E6E3D8;
-  --mark: #B0532F;       /* every Markdown mark and every link */
-  --mark-tint: #F1DCC4;
-  --wash: #F5EBDD;
-  --caret: #C15F3C;      /* the cursor, and anything that is not saved */
+  --sky: #faead3;
+  --horizon: #ffd4a6;
+  --sun: #f38a51;
+  --haze: #fff6e6;
+  --far: #e7b489;
+  --ridge: #9caca0;
+  --forest: #63887d;
+  --pine: #264f47;
+  --lake: #aec9bc;
+  --foam: #f4e3c5;
+  --glint: #fff1d2;
+  --bird: #5d5147;
+  --sail: #ffffee;
+  --moon: none;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #262624;
-    --surface: #1F1E1D;
-    --key: #393833;
-    --ink: #E6E4DC;
-    --ink-2: #A8A496;
-    --ink-3: #767264;
-    --rule: #393833;
-    --mark: #E8916F;
-    --mark-tint: #3A3128;
-    --wash: #2E2B27;
-    --caret: #D97757;
+    --paper: #1b1e1d;
+    --surface: #272d2b;
+    --key: #252a28;
+    --ink: #f3efe6;
+    --ink-2: #b7c0ba;
+    --ink-3: #97a59e;
+    --rule: #353c38;
+    --line: #4c5751;
+    --mark: #ffab82;
+    --mark-tint: #482f24;
+    --wash: #322922;
+    --caret: #ff9d70;
+    --primary: #fa9f73;
+    --on-primary: #321d14;
+    --sage: #243e36;
+    --green: #a1d1b9;
+    --blue: #afc8ef;
+    --blue-bg: #253442;
+    --plum: #dbb8ec;
+    --plum-bg: #3a3041;
+
+    --sky: #263446;
+    --horizon: #ae7b68;
+    --sun: #ffda9e;
+    --haze: #425362;
+    --far: #696376;
+    --ridge: #475969;
+    --forest: #2b4148;
+    --pine: #15282b;
+    --lake: #697e8e;
+    --foam: #334e57;
+    --glint: #dac7a4;
+    --bird: #9e9caf;
+    --sail: #f9e6bd;
+    --moon: inline;
     color-scheme: dark;
   }
 }
-
-/* The demo page can force a theme for screenshots. */
 :root[data-theme="dark"] {
-    --paper: #262624;
-    --surface: #1F1E1D;
-    --key: #393833;
-    --ink: #E6E4DC;
-    --ink-2: #A8A496;
-    --ink-3: #767264;
-    --rule: #393833;
-    --mark: #E8916F;
-    --mark-tint: #3A3128;
-    --wash: #2E2B27;
-    --caret: #D97757;
-    color-scheme: dark;
-  }
+  --paper: #1b1e1d;
+  --surface: #272d2b;
+  --key: #252a28;
+  --ink: #f3efe6;
+  --ink-2: #b7c0ba;
+  --ink-3: #97a59e;
+  --rule: #353c38;
+  --line: #4c5751;
+  --mark: #ffab82;
+  --mark-tint: #482f24;
+  --wash: #322922;
+  --caret: #ff9d70;
+  --primary: #fa9f73;
+  --on-primary: #321d14;
+  --sage: #243e36;
+  --green: #a1d1b9;
+  --blue: #afc8ef;
+  --blue-bg: #253442;
+  --plum: #dbb8ec;
+  --plum-bg: #3a3041;
+
+  --sky: #263446;
+  --horizon: #ae7b68;
+  --sun: #ffda9e;
+  --haze: #425362;
+  --far: #696376;
+  --ridge: #475969;
+  --forest: #2b4148;
+  --pine: #15282b;
+  --lake: #697e8e;
+  --foam: #334e57;
+  --glint: #dac7a4;
+  --bird: #9e9caf;
+  --sail: #f9e6bd;
+  --moon: inline;
+  color-scheme: dark;
+}

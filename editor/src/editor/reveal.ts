@@ -1,4 +1,5 @@
 import { type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
+import { searchPanelOpen } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
 
 /** "hide": marks disappear away from the cursor. "dim": marks stay visible but dimmed (the keyboard fallback). */
@@ -31,7 +32,8 @@ export const focusTracking: Extension = [focusField, EditorView.focusChangeEffec
 
 /** False while nobody is editing: then nothing is revealed and no line is "the cursor line". True when focus is not tracked. */
 export function selectionActive(state: EditorState): boolean {
-  return state.field(focusField, false) ?? true;
+  // While the find field owns focus, a match can otherwise stay hidden inside a block widget.
+  return (state.field(focusField, false) ?? true) || (!state.selection.main.empty && searchPanelOpen(state));
 }
 
 /** True when any selection range touches [from, to], edges included. */

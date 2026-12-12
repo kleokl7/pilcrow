@@ -1,4 +1,5 @@
 import { h } from "../ui/dom";
+import { icon } from "../ui/icons";
 
 /** Rows and columns past these are left out of the table; the source view has them all. */
 export const MAX_ROWS = 1000;
@@ -77,8 +78,53 @@ export function renderCsv(text: string, name: string): HTMLElement {
   const cell = (tag: "th" | "td", value: string | undefined, col: number) => h(tag, numeric[col] ? { class: "pc-num" } : {}, value ?? "");
   const line = (tag: "th" | "td", r: string[]) => h("tr", {}, ...Array.from({ length: width }, (_, col) => cell(tag, r[col], col)));
 
-  const table = h("table", { class: "pc-table pc-csv-table" }, h("thead", {}, line("th", header)), h("tbody", {}, ...shown.map((r) => line("td", r))));
-  const el = h("div", { class: "pc-csv" }, table);
+  // Only reorder and hide preview rows. The user's file and editor state retain their original order.
+  const records = shown.map((r) => ({ values: r, el: line("td", r) }));
+  const tbody = h("tbody", {}, ...records.map(r => r.el));
+  const labels = line("th", header);
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  let active = -1;
+  let direction = 0;
+  const parseNumber = (value: string) => Number(value.replace(/[$€£¥,%\s]/g, ""));
+  Array.from(labels.cells).forEach((th, i) => {
+    const label = header[i] || `Column ${i + 1}`;
+    const button = h("button", { type: "button", "aria-label": "Sort by " + label }, label);
+    th.replaceChildren(button);
+    th.scope = "col";
+    th.setAttribute("aria-sort", "none");
+    button.addEventListener("click", () => {
+      direction = active !== i ? 1 : direction === 1 ? -1 : direction === -1 ? 0 : 1;
+      active = i;
+      for (const cell of labels.cells) cell.setAttribute("aria-sort", "none");
+      th.setAttribute("aria-sort", direction === 1 ? "ascending" : direction === -1 ? "descending" : "none");
+      const order = records.slice();
+      if (direction) order.sort((a, b) => {
+        const left = a.values[i] ?? "", right = b.values[i] ?? "";
+        if (!left || !right) return Number(!left) - Number(!right);
+        const diff = numeric[i] ? parseNumber(left) - parseNumber(right) : NaN;
+        return direction * (Number.isNaN(diff) ? collator.compare(left, right) : diff);
+      });
+      tbody.replaceChildren(...order.map(r => r.el));
+      scroll.scrollTop = 0;
+    });
+  });
+  const query = h("input", { type: "search", placeholder: "Filter rows", "aria-label": "Filter rows", autocapitalize: "off" });
+  const result = h("span", { role: "status" });
+  const table = h("table", { class: "pc-table pc-csv-table" }, h("thead", {}, labels), tbody);
+  const scroll = h("div", { class: "pc-table-scroll" }, table);
+  const el = h("div", { class: "pc-csv" }, h("div", { class: "pc-filter" }, icon("search"), query, result), scroll);
+  const filter = () => {
+    const needle = query.value.toLocaleLowerCase().trim();
+    let visible = 0;
+    for (const record of records) {
+      record.el.hidden = !!needle && !record.values.some((v, i) => i < width && v.toLocaleLowerCase().includes(needle));
+      if (!record.el.hidden) visible++;
+    }
+    result.textContent = needle ? `${visible} of ${shown.length}` : `${visible} ${visible === 1 ? "row" : "rows"}`;
+    scroll.scrollTop = 0;
+  };
+  query.addEventListener("input", filter);
+  filter();
   const count = (n: number) => n.toLocaleString("en-US");
   if (body.length > shown.length) {
     el.append(h("p", { class: "pc-csv-more" }, `Showing the first ${count(shown.length)} of ${count(body.length)} rows. The source has them all.`));

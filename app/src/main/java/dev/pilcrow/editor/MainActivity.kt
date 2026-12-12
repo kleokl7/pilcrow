@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -30,8 +31,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -59,6 +63,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
     private lateinit var root: FrameLayout
     private lateinit var assets: WebViewAssetLoader
     private lateinit var session: Session
+    private lateinit var prefs: PrefsSettings
     private val bridge = Bridge(::onSession) { ref, html ->
         // Building the page can take a while for a large file: not on the main thread.
         sessionHandler.post { showPage(ref, html) }
@@ -91,6 +96,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
         // Remote inspection of the editor is for debug builds only, never for a released app.
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
+        prefs = PrefsSettings(getPreferences(MODE_PRIVATE)) { runOnUiThread { updatePaper() } }
         session = Session(
             store = SafDocumentStore(applicationContext),
             drafts = DraftStore(File(filesDir, "drafts")) { System.currentTimeMillis() },
@@ -99,7 +105,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
             now = { System.currentTimeMillis() },
             emit = ::emit,
             effects = this,
-            settings = PrefsSettings(getPreferences(MODE_PRIVATE)),
+            settings = prefs,
             pause = { ms -> Thread.sleep(ms) },
         )
 
@@ -108,8 +114,9 @@ class MainActivity : ComponentActivity(), Session.Effects {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
-        root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.paper)) }
+        root = FrameLayout(this)
         setContentView(root)
+        updatePaper()
 
         // Edge to edge: keep the page clear of the status bar, the gesture bar and, when it is open, the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -127,6 +134,30 @@ class MainActivity : ComponentActivity(), Session.Effects {
         showWebApp()
     }
 
+    private fun darkPaper() = when (prefs.theme) {
+        "light" -> false
+        "dark" -> true
+        else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun paperColor() = getColor(if (darkPaper()) R.color.paper_dark else R.color.paper_light)
+
+    private fun updatePaper() {
+        if (destroyed) return
+        root.setBackgroundColor(paperColor())
+        if (::webView.isInitialized) webView.setBackgroundColor(paperColor())
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = !darkPaper()
+            isAppearanceLightNavigationBars = !darkPaper()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Reapply the user's theme after AndroidX recalculates edge-to-edge system bars.
+        root.post { updatePaper() }
+    }
+
     /** Puts a new WebView with the web app on screen: at the start, and after a page stopped the last one. */
     private fun showWebApp() {
         webView = newWebView()
@@ -136,7 +167,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWebView(): WebView = WebView(this).apply {
-        setBackgroundColor(getColor(R.color.paper))
+        setBackgroundColor(paperColor())
         overScrollMode = WebView.OVER_SCROLL_NEVER
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = false
@@ -291,13 +322,18 @@ class MainActivity : ComponentActivity(), Session.Effects {
         catcher.settings.allowFileAccess = false
         catcher.settings.allowContentAccess = false
         catcher.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                close()
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 take(request.url)
                 return true
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                if (url != null && url != "about:blank") take(Uri.parse(url))
+                if (url != null && url != "about:blank") take(url.toUri())
             }
         }
         uiHandler.postDelayed({ close() }, LINK_WINDOW_MS)
@@ -321,7 +357,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
             )
-            if (initialUri != null) putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(initialUri))
+            if (initialUri != null) putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri.toUri())
         }
         if (!destroyed) pickDocument.launch(intent)
     }
@@ -337,14 +373,19 @@ class MainActivity : ComponentActivity(), Session.Effects {
 
     override fun openUrl(url: String) = runOnUiThread {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (e: Exception) {
             // No browser: nothing to do.
         }
     }
 
     override fun copyText(text: String) = runOnUiThread {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pilcrow draft", text))
+        try {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pilcrow", text))
+        } catch (e: Exception) {
+            // The system clipboard may refuse a large note.
+            emit(JSONObject().put("type", "notice").put("message", "Could not copy this text. Try a smaller selection."))
+        }
     }
 
     // Not named finish(): Activity.finish() must run on the main thread, and this is called on the session's.
@@ -359,14 +400,34 @@ class MainActivity : ComponentActivity(), Session.Effects {
 }
 
 /** The session's settings, in this activity's preferences. Safe to use from the session thread. */
-private class PrefsSettings(private val prefs: SharedPreferences) : Session.Settings {
+private class PrefsSettings(private val prefs: SharedPreferences, private val onThemeChanged: () -> Unit) : Session.Settings {
     override var viewMode: String
         get() = prefs.getString(VIEW_MODE, "formatted") ?: "formatted"
-        set(value) = prefs.edit().putString(VIEW_MODE, value).apply()
+        set(value) = prefs.edit { putString(VIEW_MODE, value) }
 
     override var lineNumbers: Boolean
         get() = prefs.getBoolean(LINE_NUMBERS, false)
-        set(value) = prefs.edit().putBoolean(LINE_NUMBERS, value).apply()
+        set(value) = prefs.edit { putBoolean(LINE_NUMBERS, value) }
+
+    override var theme: String
+        get() = prefs.getString("theme", "system") ?: "system"
+        set(value) {
+            if (value == theme) return
+            prefs.edit { putString("theme", value) }
+            onThemeChanged()
+        }
+
+    override var textSize: Int
+        get() = prefs.getInt("textSize", 17)
+        set(value) = prefs.edit { putInt("textSize", value) }
+
+    override var serif: Boolean
+        get() = prefs.getBoolean("serif", false)
+        set(value) = prefs.edit { putBoolean("serif", value) }
+
+    override var sort: String
+        get() = prefs.getString("sort", "latest") ?: "latest"
+        set(value) = prefs.edit { putString("sort", value) }
 
     private companion object {
         const val VIEW_MODE = "viewMode"

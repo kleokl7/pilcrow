@@ -174,3 +174,25 @@ test("a match beyond the counted part is still found, and no count is claimed", 
   expect(f.selected()).toEqual([1_000_101, 1_000_104]);
   expect(f.count()).toBe("");
 });
+
+test("case and word options also constrain replacements", () => {
+  const f = setup("tea TEA team tea");
+  f.find("tea");
+  expect(f.count()).toBe("1 of 4");
+  f.button("Whole word").click();
+  expect(f.count()).toBe("1 of 3");
+  f.button("Match case").click();
+  expect(f.count()).toBe("1 of 2");
+  f.button("Show replace").click();
+  f.type(f.field("Replace with"), "mint");
+  f.button("All").click();
+  expect(f.ed.getText()).toBe("mint TEA team mint");
+});
+
+test("a match inside folded properties reveals the matching source", () => {
+  const f = setup("---\nstatus: open\n---\n\n# Title", { mode: "formatted" });
+  expect(f.ed.view.dom.querySelector(".pc-props")).not.toBeNull();
+  f.find("status");
+  expect(f.ed.view.dom.querySelector(".pc-props")).toBeNull();
+  expect(f.ed.view.dom.querySelector(".cm-searchMatch")?.textContent).toBe("status");
+});

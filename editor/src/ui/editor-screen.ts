@@ -5,6 +5,7 @@ import { renderCsv } from "../views/csv";
 import { type PageView, createPageView } from "../views/page";
 import { renderSvg } from "../views/svg";
 import { ICON_BACK, ICON_MORE, PILCROW, clockTime, displayName, h, svg } from "./dom";
+import { iconButton } from "./icons";
 import { createToolbar } from "./toolbar";
 
 export interface EditorScreenOptions {
@@ -23,6 +24,7 @@ export interface EditorScreenOptions {
   draftOfferAt: number | null;
   onBack(): void;
   onMenu(): void;
+  onOutline(): void;
   /** Markdown only: the view the user chose, to remember. */
   onMode(mode: ViewMode): void;
   onChange(text: string): void;
@@ -73,6 +75,8 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
   back.addEventListener("click", opts.onBack);
 
   const state = h("button", { type: "button", class: "pc-state" }, opts.readOnly ? "Read-only" : savedText(opts.place));
+  state.setAttribute("aria-live", "polite");
+  state.disabled = true;
   let saveState: SaveStateName = "saved";
   state.addEventListener("click", () => {
     if (saveState === "failed") opts.onRetry();
@@ -87,7 +91,8 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
 
   const host = h("div", { class: "pc-editor-host" });
   const el = h("div", { class: "pc-screen pc-editor-screen" },
-    h("header", { class: "pc-appbar" }, back, h("div", { class: "pc-title" }, h("div", { class: "pc-name" }, displayName(opts.name)), state), marks, more),
+    h("header", { class: "pc-appbar" }, back, h("div", { class: "pc-title" }, h("div", { class: "pc-name" }, displayName(opts.name)), state),
+      markdown ? iconButton("Note outline", "outline", opts.onOutline) : null, marks, more),
   );
 
   if (opts.notice) el.append(h("div", { class: "pc-noticebar" }, opts.notice));
@@ -178,6 +183,8 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     editor,
     setSaveState(next) {
       saveState = next;
+      state.disabled = next !== "failed";
+      state.dataset.state = next;
       state.textContent = next === "saved" ? savedText(opts.place) : STATE_TEXT[next];
       state.classList.toggle("unsaved", next === "failed" || next === "conflict");
     },

@@ -1,5 +1,5 @@
 import { Annotation, Compartment, EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state";
-import { EditorView, drawSelection, keymap } from "@codemirror/view";
+import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { html } from "@codemirror/lang-html";
@@ -153,6 +153,8 @@ export function createEditor(opts: EditorOptions): PilcrowEditor {
       history(),
       drawSelection(),
       EditorView.lineWrapping,
+      !opts.readOnly ? placeholder(kind === "markdown" ? "Start writing…" : "Enter source…") : [],
+      EditorView.contentAttributes.of({ "aria-label": kind === "markdown" ? "Note text" : "Source text" }),
       language(kind),
       findBar(),
       keymap.of([

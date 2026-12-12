@@ -51,7 +51,8 @@ test("home lists recents and shows unsaved changes in the caret colour", () => {
 test("empty home invites to open a note", () => {
   const { send, text } = setup();
   send(home());
-  expect(text()).toContain("No notes yet. Open one to start.");
+  expect(text()).toContain("Your first note");
+  expect(text()).toContain("Open a file from your phone or Drive");
 });
 
 test("buttons call the bridge", () => {
@@ -221,6 +222,11 @@ test("the menu opens drafts, and a draft can be copied or deleted", () => {
   button("Copy all").click();
   expect(log).toContain('copyText("my lost words")');
   button("Delete").click();
+  expect(log).not.toContain('discardDraft("d1")');
+  button("Cancel").click();
+  expect(log).not.toContain('discardDraft("d1")');
+  button("Delete").click();
+  button("Delete draft").click();
   expect(log).toContain('discardDraft("d1")');
 });
 
@@ -359,4 +365,130 @@ test("a remembered cursor never lands inside an emoji, where typing would break 
   const { send, root } = setup();
   send(doc({ text: "a😀b", cursor: 2 }));
   expect(viewOf(root).state.selection.main.head).toBe(1);
+});
+
+function recent(id: string, name: string, openedAt: number, pinned = false) {
+  return { id, name, openedAt, pinned, place: "Drive", lost: false, unsavedAt: null };
+}
+
+test("pins form their own group and each group follows the chosen order", () => {
+  const { send, button, root, log } = setup();
+  const names = () => [...root.querySelectorAll(".pc-entry .pc-note-name")].map(el => el.textContent);
+  send(settings({ sort: "oldest" }));
+  send(home([recent("1", "Beta.md", 100), recent("2", "First.md", 200, true), recent("3", "Alpha.md", 300)]));
+  expect(names()).toEqual(["First", "Beta", "Alpha"]);
+  button("Sort notes").click();
+  button("Name A–Z").click();
+  expect(names()).toEqual(["First", "Alpha", "Beta"]);
+  expect(log).toContain('setSort("name")');
+  button("Options for First").click();
+  button("Unpin note").click();
+  expect(log).toContain('setPinned("2", false)');
+  button("Options for Beta").click();
+  button("Pin note").click();
+  expect(log).toContain('setPinned("1", true)');
+  button("Options for Alpha").click();
+  button("Remove from recents").click();
+  expect(log).toContain('forgetRecent("3")');
+});
+
+test("file name and location search is local, survives a round trip and clears on back", () => {
+  const { root, log, send, text } = setup();
+  const files = [recent("1", "Summer.md", 400, true), { ...recent("2", "Notes.csv", 100), place: "This phone" }];
+  send(home(files));
+  const input = root.querySelector<HTMLInputElement>(".pc-search input")!;
+  const filter = (value: string) => { input.value = value; input.dispatchEvent(new Event("input")); };
+  filter("absent");
+  expect(text()).toContain("No matching notes");
+  filter("  PHONE ");
+  expect(text()).toContain("Notes.csv");
+  expect(text()).not.toContain("Summer");
+  filter(".MD");
+  expect(log).toEqual(["ready()"]);
+  root.querySelector<HTMLButtonElement>(".pc-note")!.click();
+  expect(log.at(-1)).toBe('openRecent("1")');
+  send(doc());
+  send(home(files));
+  expect(text()).not.toContain("Notes.csv");
+  send({ type: "back" });
+  expect(text()).toContain("Notes.csv");
+  expect(log).not.toContain("exitApp()");
+});
+
+test.each(["daily", "meeting", "checklist"] as const)("the %s template is a single undoable edit", (template) => {
+  const { root, log, send, button } = setup();
+  send(home());
+  button({ daily: "Daily note", meeting: "Meeting notes", checklist: "Checklist" }[template]).click();
+  expect(log.at(-1)).toBe(`createFromTemplate("${template}")`);
+  send(doc({ text: "", template }));
+  const value = () => viewOf(root).state.doc.toString();
+  expect(value()).toContain("- [ ] ");
+  expect(button("Undo").disabled).toBe(false);
+  const inserted = value();
+  button("Undo").click();
+  expect(value()).toBe("");
+  expect(button("Redo").disabled).toBe(false);
+  button("Redo").click();
+  expect(value()).toBe(inserted);
+  button("Back").click();
+  expect(log).toContain(`docChanged("t1", ${JSON.stringify(inserted)})`);
+});
+
+test("a template cannot replace text, a pending draft or a read-only file", () => {
+  const { root, log, send, button } = setup();
+  for (const options of [{ text: "keep" }, { text: "", draftOfferAt: 12 }, { text: "", readOnly: true }]) {
+    send(doc({ ...options, template: "daily" }));
+    expect(viewOf(root).state.doc.toString()).toBe(options.text);
+    button("Back").click();
+  }
+  expect(log.some(call => call.startsWith("docChanged"))).toBe(false);
+});
+
+test("outline follows the parsed note and jumps to headings or tasks without editing", () => {
+  const { root, log, send, button } = setup();
+  const text = "---\ntype: note\n---\n\n# Title\n\n```\n# Wrong\n- [ ] Skipped\n```\n\nLater\n-----\n\n- [x] Done\n- [ ] Next";
+  send(doc({ text }));
+  button("Note outline").click();
+  const entries = () => root.querySelectorAll<HTMLButtonElement>(".pc-jump");
+  expect(entries()).toHaveLength(2);
+  expect(entries()[1].textContent).toContain("Later");
+  entries()[1].click();
+  expect(viewOf(root).state.selection.main.head).toBe(text.indexOf("Later") + 5);
+  expect(root.querySelector(".pc-sheet")).toBeNull();
+  button("Note outline").click();
+  button("Tasks · 1/2").click();
+  expect(entries()).toHaveLength(2);
+  entries()[1].click();
+  expect(viewOf(root).state.selection.main.head).toBe(text.length);
+  expect(log.some(call => call.startsWith("docChanged"))).toBe(false);
+});
+
+test("appearance follows native settings and updates the existing editor in place", () => {
+  const { root, log, send, button } = setup();
+  send(settings({ theme: "dark", serif: true, textSize: 19 }));
+  send(doc());
+  const original = viewOf(root);
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(root.style.getPropertyValue("--text-size")).toBe("19px");
+  button("More").click();
+  button("Appearance").click();
+  button("Light").click();
+  button("Sans").click();
+  button("21").click();
+  expect(log.at(-1)).toBe('setAppearance("light", 21, false)');
+  expect(document.documentElement.dataset.theme).toBe("light");
+  button("System").click();
+  expect(document.documentElement.dataset.theme).toBeUndefined();
+  button("Done").click();
+  expect(viewOf(root)).toBe(original);
+  expect(root.querySelector(".pc-sheet")).toBeNull();
+});
+
+test("copy all uses the latest source, including markup hidden in the editor", () => {
+  const { root, log, send, button } = setup();
+  send(doc({ text: "**one**" }));
+  viewOf(root).dispatch({ changes: { from: 7, insert: " two" } });
+  button("More").click();
+  button("Copy all text").click();
+  expect(log.at(-1)).toBe('copyText("**one** two")');
 });

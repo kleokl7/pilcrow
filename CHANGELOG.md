@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 (2026-12-13)
+
+### New
+
+- Pin files above recent notes. Search recent names and storage locations, sort by name or
+  opening time, and remove individual entries without deleting the files.
+- Create a daily note, meeting notes or a checklist from the home menu. The template is one
+  undoable edit in the new file.
+- Open the note outline to jump to headings or checklist items, check task progress and see
+  note statistics. Large notes may show a partial outline. Word counts and reading time are
+  based on the source and shown for notes up to one million characters.
+- Choose a theme, body typeface and text size in Appearance. The app remembers these choices.
+- Match case or whole words in Find and Replace, and copy the full source from the note menu.
+- Filter and sort the rows shown in a CSV or TSV preview. The underlying text stays in file order.
+
+### Changed
+
+- A new home screen, day and night illustrations, clearer type, file icons and larger formatting
+  controls. Undo and Redo show when they are available.
+- On wider screens, templates and file actions sit beside the searchable list.
+- A search match inside a table or properties block reveals its source while Find is open.
+- Deleting a draft from Recent drafts asks for confirmation.
+
 ## 0.2.0 (2026-12-08)
 
 ### New

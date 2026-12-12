@@ -1,5 +1,6 @@
-import { redo, undo } from "@codemirror/commands";
-import type { EditorView } from "@codemirror/view";
+import { redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
+import { StateEffect } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import {
   cycleHeading, indentItem, insertLink, outdentItem, toggleBold, toggleBullet, toggleCode, toggleItalic, toggleNumbered, toggleQuote, toggleStrike,
   toggleTaskItem,
@@ -50,6 +51,7 @@ export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolea
       button.type = "button";
       button.className = b.cls ? `pc-tb ${b.cls}` : "pc-tb";
       button.setAttribute("aria-label", b.label);
+      button.title = b.label;
       button.innerHTML = b.face;
       // Cancelling pointerdown keeps the focus in the editor, so the keyboard stays open.
       button.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -60,5 +62,12 @@ export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolea
   if (opts.formatting ?? true) group(FORMAT, "pc-tb-scroll");
   else bar.appendChild(document.createElement("div")).className = "pc-tb-space";
   group(HISTORY, "pc-tb-fixed");
+  const [back, forward] = bar.querySelectorAll<HTMLButtonElement>(".pc-tb-fixed button");
+  const syncHistory = () => {
+    back.disabled = undoDepth(opts.editor.view.state) === 0;
+    forward.disabled = redoDepth(opts.editor.view.state) === 0;
+  };
+  opts.editor.view.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of(syncHistory)) });
+  syncHistory();
   return bar;
 }

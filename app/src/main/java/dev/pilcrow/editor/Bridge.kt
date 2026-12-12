@@ -46,6 +46,12 @@ class Bridge(
             "ready" -> session { onWebReady() }
             "openPicker" -> session { openPicker() }
             "createNote" -> session { createNote() }
+            "createFromTemplate" -> a.text(0).let { template -> session { createNote(template) } }
+            "setPinned" -> (a.text(0) to a.flag(1)).let { (id, pinned) -> session { setPinned(id, pinned) } }
+            "setSort" -> a.text(0).let { sort -> session { setSort(sort) } }
+            "setAppearance" -> Triple(a.text(0), a.int(1), a.flag(2)).let { (theme, size, serif) ->
+                session { setAppearance(theme, size, serif) }
+            }
             "openRecent" -> a.text(0).let { id -> session { openRecent(id) } }
             "findAgain" -> a.text(0).let { id -> session { findAgain(id) } }
             "forgetRecent" -> a.text(0).let { id -> session { forgetRecent(id) } }

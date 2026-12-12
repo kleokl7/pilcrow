@@ -1,5 +1,14 @@
 import type { DocKind, ViewMode } from "./editor/setup";
 
+export type SortOrder = "latest" | "oldest" | "name";
+export type Template = "daily" | "meeting" | "checklist";
+export type Theme = "light" | "dark" | "system";
+export interface Appearance {
+  theme: Theme;
+  textSize: number;
+  serif: boolean;
+}
+
 /**
  * Web → native. Each call is one message, {"call": name, "args": [...]}, posted to window.PilcrowNative, which
  * Android gives to the app's own page only (Bridge.kt). All arguments are strings, booleans or whole numbers.
@@ -8,6 +17,10 @@ export interface NativeApi {
   ready(): void;
   openPicker(): void;
   createNote(): void;
+  createFromTemplate(template: Template): void;
+  setPinned(id: string, pinned: boolean): void;
+  setSort(sort: SortOrder): void;
+  setAppearance(theme: Theme, textSize: number, serif: boolean): void;
   openRecent(id: string): void;
   /** Opens the picker to find a note the app lost access to. The file picked there takes the old entry's place. */
   findAgain(id: string): void;
@@ -40,6 +53,7 @@ export interface RecentNote {
   unsavedAt: number | null;
   /** The app can no longer open this note without the user finding it again. */
   lost: boolean;
+  pinned?: boolean;
 }
 export interface DraftRow {
   id: string;
@@ -52,12 +66,12 @@ export type SaveStateName = "saved" | "saving" | "failed" | "conflict";
 /** Native → web. Kotlin calls window.pilcrow.dispatch(jsonString). */
 export type NativeEvent =
   /** Sent once, before anything else. */
-  | { type: "settings"; viewMode: ViewMode; lineNumbers: boolean }
+  | ({ type: "settings"; viewMode: ViewMode; lineNumbers: boolean; sort?: SortOrder } & Partial<Appearance>)
   | { type: "home"; recents: RecentNote[] }
   /** `place` names where the file lives ("Drive", or "" when unknown). `cursor` and `top` are where the user left the note. */
   | {
     type: "document"; token: string; name: string; kind: DocKind; place: string; text: string; readOnly: boolean; notice: string | null;
-    draftOfferAt: number | null; cursor: number; top: number;
+    draftOfferAt: number | null; cursor: number; top: number; template?: Template;
   }
   | { type: "saveState"; state: SaveStateName }
   | { type: "drafts"; drafts: DraftRow[] }
@@ -70,6 +84,7 @@ export type NativeEvent =
   | { type: "back" };
 
 const METHODS: (keyof NativeApi)[] = [
+  "createFromTemplate", "setPinned", "setSort", "setAppearance",
   "ready", "openPicker", "createNote", "openRecent", "findAgain", "forgetRecent", "docChanged", "closeDocument", "retrySave",
   "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "setPosition", "requestDrafts", "readDraft", "discardDraft", "copyText",
   "openUrl", "exitApp", "preparePage",

@@ -69,3 +69,23 @@ test("a very wide file shows its first 200 columns and says so", () => {
   expect(el.querySelectorAll("tbody td").length).toBe(200);
   expect(el.textContent).toContain("Showing the first 200 of 5,000 columns.");
 });
+
+test("sort cycles through numeric order, reverse order and original file order while filtering", () => {
+  const el = renderCsv('Name,Cost\nTrain,120\nTaxi,12.50\nPlane,"1,190.50"\n', 'expenses.csv');
+  const names = () => [...el.querySelectorAll("tbody tr:not([hidden]) td:first-child")].map(c => c.textContent);
+  const sort = el.querySelector<HTMLButtonElement>('button[aria-label="Sort by Cost"]')!;
+  sort.click();
+  expect(names()).toEqual(["Taxi", "Train", "Plane"]);
+  const input = el.querySelector("input")!;
+  input.value = "T";
+  input.dispatchEvent(new Event("input"));
+  expect(names()).toEqual(["Taxi", "Train"]);
+  expect(el.querySelector('[role="status"]')?.textContent).toBe("2 of 3");
+  sort.click();
+  expect(names()).toEqual(["Train", "Taxi"]);
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  expect(names()).toEqual(["Plane", "Train", "Taxi"]);
+  sort.click();
+  expect(names()).toEqual(["Train", "Taxi", "Plane"]);
+});

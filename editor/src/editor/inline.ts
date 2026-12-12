@@ -2,7 +2,7 @@ import { type EditorState, type Extension, Facet, type Range, RangeSet, StateEff
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { type MarksMode, focusField, revealedAt, selectionActive, selectionTouches } from "./reveal";
+import { type MarksMode, revealedAt, selectionActive, selectionTouches } from "./reveal";
 import { BulletWidget, CheckboxWidget, RuleWidget } from "./widgets";
 
 export interface PreviewOptions {
@@ -337,7 +337,7 @@ export const previewPlugin = ViewPlugin.fromClass(
         update.docChanged ||
         update.selectionSet ||
         update.viewportChanged ||
-        update.startState.field(focusField, false) !== update.state.field(focusField, false) ||
+        selectionActive(update.startState) !== selectionActive(update.state) ||
         syntaxTree(update.startState) !== syntaxTree(update.state) ||
         update.startState.facet(previewConfig) !== config
       ) {
