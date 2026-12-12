@@ -5,24 +5,35 @@
 <h1 align="center">Pilcrow</h1>
 
 <p align="center">
-  A Markdown editor for Android that edits your notes where they already live:<br>
-  Google Drive, or any other storage the Android file picker can reach.
+  Edit Markdown files in place on Android.<br>
+  Open notes from Google Drive, your phone or any storage in Android’s file picker.
 </p>
+
+[Download the latest APK](https://github.com/kleokl7/pilcrow/releases/latest) · [Install on Android](#install) · [Google Drive help](docs/google-drive.md)
+
+## Open a note from Google Drive
+
+**Pilcrow → Open a note → Google Drive → select your `.md` file**
+
+1. Open **Pilcrow** and tap **Open a note**.
+2. In Android’s file picker, open the **☰** menu and choose **Google Drive**. If you see
+   multiple accounts, choose the one that holds your note.
+3. Browse to the folder and tap your Markdown file. Next time, look for it in **Recent notes**.
+
+> **Seeing “No viewer is available for this type of document”?**
+> Drive’s **Open with** can send Markdown files straight to Google Docs without offering
+> Pilcrow. Dismiss the message and follow the steps above. [More Google Drive help](docs/google-drive.md)
+
+Pilcrow saves edits to the file you picked. Your storage provider handles syncing.
+You don’t need to import your notes, move them to a special folder or create a Pilcrow account.
 
 ![Home, a formatted note, its outline and source, in the light theme](docs/screenshots/light.png)
 
-## Why
-
-Most Markdown apps on Android want your notes inside their own folder or their own sync
-service. Pilcrow has neither. You pick a file, or tap "Open with" in the Drive app, and you
-edit that file. Saving writes back to the same file. There is no copy, no import and no export.
-
 ## What it does
 
-- **Opens notes in place.** Through the Android file picker, or "Open with" from Drive and
-  from file managers. Recently opened notes are listed on the home screen. Drive lends a note
-  opened from its own app only until Pilcrow closes. When that access has ended, the note says
-  so on the home screen, and finding it once in the picker keeps it for good.
+- **Reopen notes from Home.** Files shared through another app’s **Open with** menu can
+  come with temporary access. If a recent note says **No access**, tap it, choose
+  **Find it again** and select the same file in Android’s picker.
 - **Pin and search recent notes.** Use the menu beside a file to pin it or remove it from the
   list. Pins stay above the last 20 unpinned files. Search by file name or storage location,
   and sort by name or when you last opened a file. Removing an entry keeps the file and its drafts.
@@ -89,8 +100,10 @@ On wider screens, file actions and templates sit alongside the searchable list.
 ## Status
 
 Pilcrow is at **0.3.0**. The editor, file handling and page sandbox have 312 automated
-tests. An upgrade from 0.2.0 was checked on an Android 16 emulator with local files. Testing
-on real phones against Google Drive is still limited. See the [changelog](CHANGELOG.md).
+tests. An upgrade from 0.2.0 was checked on an Android 16 emulator with local files.
+Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
+on a phone running Android 16. That check covered opening the file only.
+See the [changelog](CHANGELOG.md).
 
 Until it has more hours behind it, try it on notes you have a backup of, and please
 [open an issue](../../issues) when something goes wrong.
@@ -108,9 +121,10 @@ Known limits in this version:
 
 ## Install
 
-Download `pilcrow-0.3.0.apk` from the [latest release](../../releases/latest) and open it on
-the phone. Android asks once for permission to install from that source. Pilcrow needs
-Android 10 or newer.
+Pilcrow needs Android 10 or newer. Download `pilcrow-0.3.0.apk` from the
+[latest release](https://github.com/kleokl7/pilcrow/releases/latest) and open it on your phone.
+Android may ask for permission to install from that source. Once installed, open Pilcrow
+and [choose a note from Google Drive](#open-a-note-from-google-drive) or your phone.
 
 ## Build it yourself
 
