@@ -31,7 +31,11 @@ test("the app tells native when it is ready", () => {
   expect(log).toEqual(["ready()"]);
 });
 
+/** The day the tests below take place on. Only the clock is fixed; timers run as usual. */
+const onDecember21 = () => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 21, 15, 0) });
+
 test("home lists recents and shows unsaved changes in the caret colour", () => {
+  onDecember21();
   const { root, send } = setup();
   const at = new Date(2026, 10, 16, 14, 2).getTime();
   send(home([
@@ -44,7 +48,7 @@ test("home lists recents and shows unsaved changes in the caret colour", () => {
   expect(rows[0].querySelector(".pc-note-place")!.textContent).toBe("Drive");
   expect(rows[0].querySelector("time")!.textContent).toBe("2 h ago");
   const unsaved = rows[1].querySelector(".pc-note-place")!;
-  expect(unsaved.textContent).toBe("Unsaved changes from 14:02");
+  expect(unsaved.textContent).toBe("Unsaved changes from 16 Nov, 14:02");
   expect(unsaved.classList.contains("unsaved")).toBe(true);
 });
 
@@ -106,8 +110,10 @@ test("conflict sheet offers exactly three choices", () => {
   send({ type: "saveState", state: "conflict" });
   const sheet = root.querySelector(".pc-sheet")!;
   expect(sheet.textContent).toContain("This note changed on another device after you opened it.");
-  expect([...sheet.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Keep mine", "Load theirs", "Save mine as a copy"]);
-  button("Load theirs").click();
+  expect([...sheet.querySelectorAll("button b")].map((b) => b.textContent)).toEqual(["Keep mine", "Load theirs", "Save mine as a copy"]);
+  // Each answer says what happens to the version that is not kept.
+  expect([...sheet.querySelectorAll("button small")].every((b) => b.textContent!.length > 20)).toBe(true);
+  (sheet.querySelectorAll("button")[1] as HTMLButtonElement).click();
   expect(log).toContain('resolveConflict("theirs")');
   send({ type: "back" });
   expect(root.querySelector(".pc-sheet")).not.toBeNull();
@@ -131,10 +137,11 @@ test("an editable document has the toolbar", () => {
 });
 
 test("draft offer answers native", () => {
+  onDecember21();
   const { send, log, button, text, root } = setup();
   send(home());
   send(doc({ draftOfferAt: new Date(2026, 10, 16, 9, 5).getTime() }));
-  expect(text()).toContain("Restore unsaved changes from 09:05?");
+  expect(text()).toContain("Restore unsaved changes from 16 Nov, 09:05?");
   button("Restore").click();
   expect(log).toContain("answerDraftOffer(true)");
   expect(root.querySelector(".pc-offer")).toBeNull();
@@ -247,10 +254,11 @@ test("a note the app can no longer reach says so on home", () => {
 });
 
 test("unsaved changes outrank lost access on home", () => {
+  onDecember21();
   const { root, send } = setup();
   const at = new Date(2026, 10, 16, 14, 2).getTime();
   send(home([{ id: "id1", name: "Quick note.md", place: "Drive", openedAt: Date.now(), unsavedAt: at, lost: true }]));
-  expect(root.querySelector(".pc-note-place")!.textContent).toBe("Unsaved changes from 14:02");
+  expect(root.querySelector(".pc-note-place")!.textContent).toBe("Unsaved changes from 16 Nov, 14:02");
 });
 
 test("a lost note explains itself, then finds the note again or takes it off the list", () => {
@@ -259,12 +267,12 @@ test("a lost note explains itself, then finds the note again or takes it off the
   send({ type: "lost", id: "id1", name: "Quick note.md" });
   const sheet = root.querySelector(".pc-sheet")!;
   expect(sheet.textContent).toContain("Quick note");
-  expect([...sheet.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find it again", "Remove from the list"]);
+  expect([...sheet.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Find it again", "Remove from recents"]);
   button("Find it again").click();
   expect(log[log.length - 1]).toBe('findAgain("id1")');
   expect(root.querySelector(".pc-sheet")).toBeNull();
   send({ type: "lost", id: "id1", name: "Quick note.md" });
-  button("Remove from the list").click();
+  button("Remove from recents").click();
   expect(log[log.length - 1]).toBe('forgetRecent("id1")');
   send({ type: "lost", id: "id1", name: "Quick note.md" });
   send({ type: "back" });
@@ -316,6 +324,7 @@ test("a draft says whether it was saved, without naming a place", () => {
   send(home());
   send({ type: "drafts", drafts: [{ id: "d1", name: "A.md", updatedAt: Date.now(), saved: false }, { id: "d2", name: "B.md", updatedAt: Date.now(), saved: true }] });
   expect([...root.querySelectorAll(".pc-sheet .pc-note-place")].map((el) => el.textContent)).toEqual(["Not saved", "Saved"]);
+  expect([...root.querySelectorAll(".pc-sheet time")].map((el) => el.textContent)).toEqual(["Just now", "Just now"]);
 });
 
 test("a note opens with the cursor where it was left", () => {
@@ -377,7 +386,7 @@ test("pins form their own group and each group follows the chosen order", () => 
   send(settings({ sort: "oldest" }));
   send(home([recent("1", "Beta.md", 100), recent("2", "First.md", 200, true), recent("3", "Alpha.md", 300)]));
   expect(names()).toEqual(["First", "Beta", "Alpha"]);
-  button("Sort notes").click();
+  button("Sort notes: Oldest first").click();
   button("Name A–Z").click();
   expect(names()).toEqual(["First", "Alpha", "Beta"]);
   expect(log).toContain('setSort("name")');
@@ -456,7 +465,7 @@ test("outline follows the parsed note and jumps to headings or tasks without edi
   expect(viewOf(root).state.selection.main.head).toBe(text.indexOf("Later") + 5);
   expect(root.querySelector(".pc-sheet")).toBeNull();
   button("Note outline").click();
-  button("Tasks · 1/2").click();
+  button("Tasks 1/2").click();
   expect(entries()).toHaveLength(2);
   entries()[1].click();
   expect(viewOf(root).state.selection.main.head).toBe(text.length);
@@ -474,7 +483,7 @@ test("appearance follows native settings and updates the existing editor in plac
   button("Appearance").click();
   button("Light").click();
   button("Sans").click();
-  button("21").click();
+  button("Largest").click();
   expect(log.at(-1)).toBe('setAppearance("light", 21, false)');
   expect(document.documentElement.dataset.theme).toBe("light");
   button("System").click();
@@ -491,4 +500,82 @@ test("copy all uses the latest source, including markup hidden in the editor", (
   button("More").click();
   button("Copy all text").click();
   expect(log.at(-1)).toBe('copyText("**one** two")');
+});
+
+test("a time without its day is only used for today", async () => {
+  const { dayAndTime } = await import("../src/ui/dom");
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  expect(dayAndTime(new Date(2026, 11, 21, 1, 58).getTime(), now)).toBe("01:58");
+  expect(dayAndTime(new Date(2026, 11, 20, 23, 58).getTime(), now)).toBe("yesterday, 23:58");
+  expect(dayAndTime(new Date(2026, 11, 3, 9, 5).getTime(), now)).toBe("3 Dec, 09:05");
+  expect(dayAndTime(new Date(2025, 10, 3, 9, 5).getTime(), now)).toBe("3 Nov 2025, 09:05");
+});
+
+test("home stays where it was scrolled to when a note is pinned, and after a note is closed", () => {
+  const { send, root } = setup();
+  const files = Array.from({ length: 20 }, (_, i) => recent(String(i), `Note ${i}.md`, 1000 - i));
+  send(home(files));
+  const scroller = () => root.querySelector(".pc-home-scroll")!;
+  scroller().scrollTop = 420;
+  send(home([{ ...files[0], pinned: true }, ...files.slice(1)]));
+  expect(scroller().scrollTop).toBe(420);
+  send(doc());
+  send(home(files));
+  expect(scroller().scrollTop).toBe(420);
+});
+
+test("the times on home are worked out again when the app comes back to the screen", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: 10 * HOUR });
+  const { send, root } = setup();
+  send(home([recent("1", "A.md", 10 * HOUR)]));
+  const time = () => root.querySelector("time")!.textContent;
+  expect(time()).toBe("Just now");
+  vi.setSystemTime(10 * HOUR + 5 * 60_000);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(time()).toBe("5 min ago");
+});
+
+test("only unsaved words are marked as unsaved; a note without access is not", () => {
+  const { send, root } = setup();
+  send(home([{ ...recent("1", "A.md", 2), lost: true }, { ...recent("2", "B.md", 1), unsavedAt: 1 }]));
+  expect([...root.querySelectorAll(".pc-note")].map((el) => el.classList.contains("unsaved"))).toEqual([false, true]);
+});
+
+test("the sort button says which order is on", () => {
+  const { send, root } = setup();
+  send(settings({ sort: "name" }));
+  send(home([recent("1", "A.md", 1)]));
+  expect(root.querySelector(".pc-sort")!.getAttribute("aria-label")).toBe("Sort notes: Name A–Z");
+});
+
+const focusText = (root: HTMLElement, on = true) => root.querySelector(".cm-content")!.dispatchEvent(new FocusEvent(on ? "focus" : "blur"));
+
+test("a note opens for reading: the formatting buttons come with the cursor", () => {
+  const { send, root } = setup();
+  send(doc({ text: "---\ntype: note\n---\n\nbody" }));
+  const bar = root.querySelector<HTMLElement>(".pc-toolbar")!;
+  const formatting = root.querySelector<HTMLElement>(".pc-tb-scroll")!;
+  expect(bar.hidden).toBe(true);
+  focusText(root);
+  expect([bar.hidden, formatting.hidden]).toEqual([false, false]);
+  focusText(root, false);
+  expect(bar.hidden).toBe(true);
+});
+
+test("a change made while reading can be undone from the bar", () => {
+  const { send, root, button } = setup();
+  send(doc({ text: "- [ ] a" }));
+  viewOf(root).dispatch({ changes: { from: 3, to: 4, insert: "x" }, userEvent: "input.toggle" });
+  const bar = root.querySelector<HTMLElement>(".pc-toolbar")!;
+  expect([bar.hidden, root.querySelector<HTMLElement>(".pc-tb-scroll")!.hidden]).toEqual([false, true]);
+  button("Undo").click();
+  expect(viewOf(root).state.doc.toString()).toBe("- [ ] a");
+});
+
+test("a new, empty note is ready to type in", () => {
+  const { send, root } = setup();
+  send(doc({ text: "" }));
+  expect(root.querySelector<HTMLElement>(".pc-toolbar")!.hidden).toBe(false);
+  send(doc({ text: "", readOnly: true }));
+  expect(viewOf(root).hasFocus).toBe(false);
 });

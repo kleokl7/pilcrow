@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: your text and your files
+
+- If a save failed halfway and you then undid your change, Pilcrow took the note for saved and could leave a
+  damaged file in your storage. It now writes the note again.
+- "Keep mine" no longer throws the other version away. A copy of it stays under Recent drafts for a week. If the
+  other version cannot be read, nothing is overwritten.
+- After a save that failed, the next try did not look whether another device had changed the note, and replaced that
+  version without a word. Pilcrow now asks, as it does everywhere else.
+- Restore on "Restore unsaved changes" no longer drops what you typed since you opened the note. Those words stay
+  under Recent drafts.
+- After "Open with", a change of the display size or language, or Android stopping the app in the background, could
+  bring back that note although you had moved on. Pilcrow now comes back to the note that was open, or to Home.
+- A note could stay on "Not saved" although nothing was left to save.
+- A copy of a CSV, HTML or SVG file keeps its file type. It was saved as Markdown.
+- A recent note that Pilcrow may only read opens read-only and says why. Before, you could type in it and the
+  save failed.
+- Files with the old Mac line endings (CR) keep them.
+- Files over 16 MB are refused with a message. They could close the app.
+
+### Fixed: formatting
+
+- The formatting buttons no longer change the first line of a note in which you have not tapped yet.
+- Italic on bold text adds italic. It removed the bold.
+- Bold, italic, code and strikethrough no longer double marks that are already there. Marked words inside the
+  selection become part of it, several lines are marked one by one, and spaces, bullets and checkboxes stay outside
+  the marks.
+- The numbered list button counts up, and continues the list above. Every item used to be "1."
+- Indent nests an item under a numbered item or a checkbox the way Markdown needs, and follows tabs.
+- The list buttons skip blank lines.
+
+### Changed
+
+- **Colour now has a meaning.** Terracotta marks your Markdown, the cursor, links and text that is not saved yet.
+  Buttons and things that are on are pine green. On Home, a note with unsaved text carries the bar of the logo in its margin.
+- Home is quieter: plain file icons, and a note without access is dimmed. The list stays where you left it when you
+  come back from a note, and its times stay current.
+- The formatting bar appears when you tap in the text, so a note you only read has the whole screen. Undo stays in
+  reach after you tick a checkbox. A new, empty note opens with the keyboard up.
+- When a note changed on another device, each choice says what happens to both versions.
+- The outline shows headings with their `#` marks, and the properties bar names the properties.
+- Checkboxes are easier to hit, small grey text has more contrast, and lines keep a readable length on tablets.
+- A full stop after a link no longer drops to a line of its own.
+
 ## 0.3.0 (2026-12-13)
 
 ### New

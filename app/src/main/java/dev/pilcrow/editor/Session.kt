@@ -54,7 +54,7 @@ class Session(
     private var webReady = false
     private var paused = false
     private var pending: Pending? = null
-    private var openUriString: String? = null
+    @Volatile private var openUriString: String? = null
     private var openName = ""
     private var openKind = "markdown"
     private var openPlace = ""
@@ -136,10 +136,16 @@ class Session(
         load(uri, canWrite, fromPicker)
     }
 
+    /** The address of the note on screen, for [openAgain]. Null on Home. May be read from any thread. */
+    val openNote: String? get() = openUriString
+
+    /** Android took the screen down while a note was open, and is building it again. */
+    fun openAgain(uri: String) = openUri(uri, canWrite = store.canWrite(uri), fromPicker = false)
+
     fun openRecent(id: String) {
         val recent = recents.find(id) ?: return emitHome()
         controller?.flush()
-        load(recent.uri, canWrite = true, fromPicker = false, recentId = id)
+        load(recent.uri, canWrite = store.canWrite(recent.uri), fromPicker = false, recentId = id)
     }
 
     /** The user will look for a note the app lost access to. The file they pick replaces its entry. */
@@ -267,6 +273,8 @@ class Session(
         }
         val info = drafts.find(id) ?: return
         val text = drafts.read(id) ?: return
+        // Words typed since the note was opened, and not in the file yet: the restored text takes their draft's place.
+        if (current.isDirty) drafts.keep(uri)
         // A new document for the web side: the editor that showed the file is replaced, and its last
         // change, if one is still on its way, must not land on the restored text.
         retired[currentToken ?: ""] = Shown(uri, openName, current.currentText(), current.baseHash())
@@ -370,7 +378,11 @@ class Session(
         val bytes: ByteArray
         try {
             meta = store.meta(uri)
+            if ((meta.size ?: 0) > TextCodec.MAX_OPEN_BYTES) throw TooLarge()
             bytes = store.read(uri)
+        } catch (e: TooLarge) {
+            failOpen("This file is larger than 16 MB. Pilcrow cannot open it.")
+            return
         } catch (e: NeedsPicker) {
             if (recentId != null) {
                 // Usually a note that came with "Open with": access ended when the app closed. Explain before any picker.
@@ -497,7 +509,7 @@ class Session(
     }
 
     private companion object {
-        const val NO_WRITE = "This note opened without permission to save. Open it from Pilcrow's home screen to edit it."
+        const val NO_WRITE = "Pilcrow may read this note but not change it. To edit it, go back and choose it with Open a note."
         const val MAX_RETIRED = 8
     }
 }

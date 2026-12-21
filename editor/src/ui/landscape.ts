@@ -6,7 +6,7 @@ export function landscape() {
   // Irregular stands of firs along the shoreline. All geometry is local and constant.
   const trees = (positions: number[][]) => positions.map(([x, y, size]) =>
     `<use href="#fir" transform="translate(${x} ${y}) scale(${size})"/>`).join("");
-  art.innerHTML = `<svg viewBox="0 0 420 154" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+  art.innerHTML = `<svg viewBox="0 0 420 154" width="100%" height="100%" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="sky" x2="0" y2="1">
         <stop stop-color="var(--paper)"/><stop offset=".52" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--horizon)"/>

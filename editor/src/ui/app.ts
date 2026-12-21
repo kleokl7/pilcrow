@@ -41,6 +41,10 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
 
   const show = (el: HTMLElement) => stage.replaceChildren(el);
 
+  /** The list scrolls as a whole on a phone and by itself on a tablet. */
+  const homeScrollers = () => stage.querySelectorAll(".pc-home-scroll, .pc-home-list");
+  let homeScroll: number[] = [];
+
   const openDrafts = () => native.requestDrafts();
 
   /** Nothing typed may still be waiting in the editor when the note leaves the screen. Native also learns where the user was. */
@@ -55,13 +59,14 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
   };
 
   // The app is leaving the screen: Android may stop this page at any moment.
-  const settleIfHidden = () => {
+  document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") settle();
-  };
-  document.addEventListener("visibilitychange", settleIfHidden);
+    else home?.refreshTimes();
+  });
   window.addEventListener("pagehide", settle);
 
   const showHome = () => {
+    if (home) homeScroll = [...homeScrollers()].map((el) => el.scrollTop);
     screen?.destroy();
     screen = null;
     conflict = null;
@@ -80,6 +85,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
             library.sort = sort;
             native.setSort(sort);
             showHome();
+            homeScrollers().forEach((el) => (el.scrollTop = 0));
           },
         }));
         const sheet = sheets.open(menu(items, () => sheet.close(), "Sort notes"));
@@ -101,12 +107,14 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       },
     });
     show(home.el);
+    homeScrollers().forEach((el, i) => (el.scrollTop = homeScroll[i] ?? 0));
   };
 
   const showDocument = (event: Extract<NativeEvent, { type: "document" }>) => {
     screen?.destroy();
     conflict = null;
     sheets.closeAll();
+    if (home) homeScroll = [...homeScrollers()].map((el) => el.scrollTop);
     home = null;
     const openOutline = () => {
       current.closeFind();
@@ -159,6 +167,8 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
     screen = current;
     show(current.el);
     if (event.template && event.kind === "markdown" && event.draftOfferAt === null) insertTemplate(current.editor, event.template);
+    // There is nothing to read in an empty note: it is there to be written.
+    if (event.kind === "markdown" && !event.text && !event.readOnly && event.draftOfferAt === null) current.editor.focus();
   };
 
   const toast = (message: string) => {

@@ -4,7 +4,7 @@ import { type DocKind, type PilcrowEditor, type ViewMode, createEditor } from ".
 import { renderCsv } from "../views/csv";
 import { type PageView, createPageView } from "../views/page";
 import { renderSvg } from "../views/svg";
-import { ICON_BACK, ICON_MORE, PILCROW, clockTime, displayName, h, svg } from "./dom";
+import { ICON_BACK, PILCROW, dayAndTime, displayName, h, svg } from "./dom";
 import { iconButton } from "./icons";
 import { createToolbar } from "./toolbar";
 
@@ -86,11 +86,12 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
   let viewing = !markdown;
   const pressed = () => String(markdown ? opts.mode === "source" : !viewing);
   const marks = h("button", { type: "button", class: "pc-marks", "aria-label": markdown ? "Show Markdown source" : "Show source", "aria-pressed": pressed() }, svg(PILCROW));
-  const more = h("button", { type: "button", class: "pc-iconbtn", "aria-label": "More" }, svg(ICON_MORE));
-  more.addEventListener("click", opts.onMenu);
+  // As on the bar below: the tap must not take the focus out of the text, which would close the keyboard.
+  marks.addEventListener("pointerdown", (event) => event.preventDefault());
+  const more = iconButton("More", "more", opts.onMenu);
 
   const host = h("div", { class: "pc-editor-host" });
-  const el = h("div", { class: "pc-screen pc-editor-screen" },
+  const el = h("div", { class: "pc-screen pc-editor-screen" + (markdown ? "" : " pc-wide") },
     h("header", { class: "pc-appbar" }, back, h("div", { class: "pc-title" }, h("div", { class: "pc-name" }, displayName(opts.name)), state),
       markdown ? iconButton("Note outline", "outline", opts.onOutline) : null, marks, more),
   );
@@ -98,7 +99,7 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
   if (opts.notice) el.append(h("div", { class: "pc-noticebar" }, opts.notice));
 
   if (opts.draftOfferAt !== null) {
-    const offer = h("div", { class: "pc-offer" }, h("span", {}, `Restore unsaved changes from ${clockTime(opts.draftOfferAt)}?`));
+    const offer = h("div", { class: "pc-offer" }, h("span", {}, `Restore unsaved changes from ${dayAndTime(opts.draftOfferAt)}?`));
     const answer = (label: string, restore: boolean) => {
       const button = h("button", { type: "button", class: restore ? "pc-offer-yes" : "pc-offer-no" }, label);
       button.addEventListener("click", () => {

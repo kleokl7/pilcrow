@@ -1,3 +1,11 @@
+/* Colour has jobs here. --mark and --caret, the terracotta of the logo's cursor, are for Markdown marks, the cursor,
+   links in a note and words that are not saved yet. Nothing else is terracotta, so an unsaved note stands out.
+   --primary, the pine of the landscape, is for things to tap and things that are on. Icons are ink. */
+/* A line of a note: about 78 characters, whatever their size, and the margins the marks hang in. On #app, because that
+   is where the text size of the user is set. Tables, pages and pictures use the whole width, and so does their source. */
+#app { --measure: calc(var(--text-size) * 38 + 52px); }
+#app .pc-wide { --measure: 100vw; }
+
 :root {
   --ui: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
@@ -10,21 +18,15 @@
   --key: #fffefa;
   --ink: #222f2d;
   --ink-2: #596562;
-  --ink-3: #737e79;
+  --ink-3: #66716c;
   --rule: #e4e3db;
   --line: #cfd3c9;
   --mark: #ad4928;
   --mark-tint: #fae6d9;
   --wash: #faf0e7;
   --caret: #b84823;
-  --primary: #bd502b;
+  --primary: #285a4f;
   --on-primary: #fff;
-  --sage: #deede6;
-  --green: #296652;
-  --blue: #435f83;
-  --blue-bg: #e5ecf6;
-  --plum: #765685;
-  --plum-bg: #f0e8f4;
 
   --sky: #faead3;
   --horizon: #ffd4a6;
@@ -57,14 +59,8 @@
     --mark-tint: #482f24;
     --wash: #322922;
     --caret: #ff9d70;
-    --primary: #fa9f73;
-    --on-primary: #321d14;
-    --sage: #243e36;
-    --green: #a1d1b9;
-    --blue: #afc8ef;
-    --blue-bg: #253442;
-    --plum: #dbb8ec;
-    --plum-bg: #3a3041;
+    --primary: #a6d2be;
+    --on-primary: #12271f;
 
     --sky: #263446;
     --horizon: #ae7b68;
@@ -96,14 +92,8 @@
   --mark-tint: #482f24;
   --wash: #322922;
   --caret: #ff9d70;
-  --primary: #fa9f73;
-  --on-primary: #321d14;
-  --sage: #243e36;
-  --green: #a1d1b9;
-  --blue: #afc8ef;
-  --blue-bg: #253442;
-  --plum: #dbb8ec;
-  --plum-bg: #3a3041;
+  --primary: #a6d2be;
+  --on-primary: #12271f;
 
   --sky: #263446;
   --horizon: #ae7b68;

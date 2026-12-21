@@ -69,17 +69,18 @@ export function menu(items: { label: string; icon?: Icon; run(): void }[], close
 }
 
 export function conflictQuestion(answer: (choice: "mine" | "theirs" | "copy") => void): HTMLElement {
-  const choice = (label: string, value: "mine" | "theirs" | "copy") => {
-    const button = h("button", { type: "button", class: "pc-btn quiet" }, label);
+  const choice = (label: string, detail: string, value: "mine" | "theirs" | "copy") => {
+    const button = h("button", { type: "button", class: "pc-choice" }, h("b", {}, label), h("small", {}, detail));
     button.addEventListener("click", () => answer(value));
     return button;
   };
   return h("div", { class: "pc-question" },
     h("h2", {}, "Which version should you keep?"),
     h("p", {}, "This note changed on another device after you opened it."),
-    choice("Keep mine", "mine"),
-    choice("Load theirs", "theirs"),
-    choice("Save mine as a copy", "copy"),
+    h("div", { class: "pc-choices" },
+      choice("Keep mine", "Replaces the other version. A copy of it stays under Recent drafts for a week.", "mine"),
+      choice("Load theirs", "Shows the other version, and offers your text back as a draft.", "theirs"),
+      choice("Save mine as a copy", "Keeps both. You choose where the copy goes.", "copy")),
   );
 }
 
@@ -87,7 +88,7 @@ export function conflictQuestion(answer: (choice: "mine" | "theirs" | "copy") =>
 export function lostNote(name: string, on: { find(): void; forget(): void }): HTMLElement {
   const find = h("button", { type: "button", class: "pc-btn primary" }, "Find it again");
   find.addEventListener("click", on.find);
-  const forget = h("button", { type: "button", class: "pc-btn quiet" }, "Remove from the list");
+  const forget = h("button", { type: "button", class: "pc-btn quiet" }, "Remove from recents");
   forget.addEventListener("click", on.forget);
   return h("div", { class: "pc-question" },
     h("h2", {}, "File access expired"),

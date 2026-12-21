@@ -5,7 +5,7 @@ const paths = {
   search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   sort: '<path d="M3 6h12M3 11h9M3 16h5M18 10v10m-3.5-3.5L18 20l3.5-3.5"/>',
-  more: '<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  more: '<path stroke-width="2.6" d="M12 5.5v.01M12 12v.01M12 18.5v.01"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',

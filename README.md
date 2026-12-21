@@ -54,8 +54,9 @@ You don’t need to import your notes, move them to a special folder or create a
 - **Find and replace.** "Find in note" in the More menu opens a bar that goes to the first match as
   you type, counts the matches and steps through them. Match case and Whole word apply both
   to finding text and to replacing one match or all.
-- **A bar of formatting buttons above the keyboard,** which scrolls sideways: heading, bold,
-  italic, checkbox, lists, indent, link, quote, code, strikethrough, undo and redo. With a
+- **A bar of formatting buttons above the keyboard,** which appears when you tap in the text and
+  scrolls sideways: heading, bold, italic, checkbox, lists, indent, link, quote, code,
+  strikethrough, undo and redo. While you only read, the note has the whole screen. With a
   keyboard connected, Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+K and Ctrl+F work too, and Tab moves a
   list item in.
 - **Opens a note where you left it,** at the same line and with the cursor in the same place.
@@ -69,6 +70,7 @@ You don’t need to import your notes, move them to a special folder or create a
 - **Works hard not to lose text.** Every change goes to a local draft at once and is saved
   to the file two seconds later. Each save is read back to check it arrived. If the file
   changed on another device while you had it open, Pilcrow asks before it writes anything.
+  If you keep your version, the other one stays under Recent drafts for a week.
   When you come back to a note that changed elsewhere and you have nothing unsaved, Pilcrow
   loads the new version and tells you.
 - **No account, no analytics, no ads.** Your storage provider does the syncing, as it
@@ -99,7 +101,7 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.3.0**. The editor, file handling and page sandbox have 312 automated
+Pilcrow is at **0.3.0**. The editor, file handling and page sandbox have 355 automated
 tests. An upgrade from 0.2.0 was checked on an Android 16 emulator with local files.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.
@@ -110,7 +112,7 @@ Until it has more hours behind it, try it on notes you have a backup of, and ple
 
 Known limits in this version:
 
-- Files over 5 MB, and files that are not UTF-8, open read-only.
+- Files over 5 MB, and files that are not UTF-8, open read-only. Files over 16 MB do not open.
 - Tables and properties are shown formatted and are edited as text when you tap them.
 - Images in Markdown notes are not shown.
 - CSV previews show up to 1,000 data rows and 200 columns. Source includes the whole file.

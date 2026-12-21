@@ -73,6 +73,89 @@ test("toggleBullet and toggleNumbered switch a paragraph to a list item and back
   expect(run(toggleNumbered, "1. bu|y")).toBe("bu|y");
 });
 
+test("italic on a bold word keeps it bold, and bold on an italic word keeps it italic", () => {
+  expect(run(toggleItalic, "a **⟦b⟧** c")).toBe("a ***⟦b⟧*** c");
+  expect(run(toggleBold, "a *⟦b⟧* c")).toBe("a ***⟦b⟧*** c");
+  expect(run(toggleItalic, "a ***⟦b⟧*** c")).toBe("a **⟦b⟧** c");
+  expect(run(toggleBold, "a ***⟦b⟧*** c")).toBe("a *⟦b⟧* c");
+});
+
+test("marks that are part of the selection are taken off, not doubled", () => {
+  expect(run(toggleBold, "a ⟦**b**⟧ c")).toBe("a ⟦b⟧ c");
+  expect(run(toggleCode, "a ⟦`b`⟧ c")).toBe("a ⟦b⟧ c");
+  expect(run(toggleItalic, "a ⟦**b**⟧ c")).toBe("a *⟦**b**⟧* c");
+});
+
+test("a selection that holds several marked words becomes one marked stretch, and never loses half a pair", () => {
+  expect(run(toggleBold, "⟦**a** and **b**⟧")).toBe("**⟦a and b⟧**");
+  expect(run(toggleItalic, "⟦*a* and *b*⟧")).toBe("*⟦a and b⟧*");
+  expect(run(toggleCode, "⟦`a` or `b`⟧")).toBe("`⟦a or b⟧`");
+  expect(run(toggleStrike, "⟦~~a~~ or ~~b~~⟧")).toBe("~~⟦a or b⟧~~");
+  expect(run(toggleBold, "⟦see **b** there⟧")).toBe("**⟦see b there⟧**");
+  expect(run(toggleItalic, "⟦**a** and *b*⟧")).toBe("*⟦**a** and b⟧*");
+});
+
+test("marks written with underscores come off too", () => {
+  expect(run(toggleItalic, "a ⟦_b_⟧ c")).toBe("a ⟦b⟧ c");
+  expect(run(toggleBold, "a __⟦b⟧__ c")).toBe("a ⟦b⟧ c");
+});
+
+test("the mark of a list item, heading or quote stays outside the inline marks", () => {
+  expect(run(toggleItalic, "⟦* see *note*⟧")).toBe("* *⟦see note⟧*");
+  expect(run(toggleBold, "⟦- [ ] call Mara⟧")).toBe("- [ ] **⟦call Mara⟧**");
+  expect(run(toggleBold, "⟦## Later⟧")).toBe("## **⟦Later⟧**");
+  expect(run(toggleBold, "⟦> said⟧")).toBe("> **⟦said⟧**");
+});
+
+test("several lines are marked one by one, because a mark cannot reach over the end of an item", () => {
+  expect(run(toggleBold, "⟦- one\n- two⟧")).toBe("- **⟦one**\n- **two⟧**");
+  expect(run(toggleBold, "- **⟦one**\n- **two⟧**")).toBe("- ⟦one\n- two⟧");
+  expect(run(toggleBold, "⟦- **one**\n- two⟧")).toBe("- **⟦one**\n- **two⟧**");
+  expect(run(toggleBold, "⟦one\n\ntwo⟧")).toBe("**⟦one**\n\n**two⟧**");
+  expect(run(toggleBold, "⟦**one\ntwo**⟧")).toBe("⟦one\ntwo⟧");
+});
+
+test("spaces at the ends of a selection stay outside the marks, where Markdown needs them", () => {
+  expect(run(toggleBold, "a⟦ b ⟧c")).toBe("a **⟦b⟧** c");
+  expect(run(toggleBold, "a⟦  ⟧c")).toBe("a⟦  ⟧c");
+});
+
+test("numbering several lines counts them, and goes on from the list above", () => {
+  expect(run(toggleNumbered, "⟦a\nb\nc⟧")).toBe("1. ⟦a\n2. b\n3. c⟧");
+  expect(run(toggleNumbered, "1. a\n2. b\nc|")).toBe("1. a\n2. b\n3. c|");
+});
+
+test("a list button makes all the selected lines items before it takes any back", () => {
+  expect(run(toggleBullet, "⟦- a\nb⟧")).toBe("⟦- a\n- b⟧");
+  expect(run(toggleNumbered, "⟦1. a\nb⟧")).toBe("⟦1. a\n2. b⟧");
+  expect(run(toggleTaskItem, "⟦- [x] a\nb⟧")).toBe("⟦- [x] a\n- [ ] b⟧");
+});
+
+test("empty lines between selected paragraphs do not become items or headings", () => {
+  expect(run(toggleBullet, "⟦a\n\nb⟧")).toBe("- ⟦a\n\n- b⟧");
+  expect(run(cycleHeading, "⟦a\n\nb⟧")).toBe("# ⟦a\n\n# b⟧");
+  expect(run(toggleBullet, "a\n|\nb")).toBe("a\n- |\nb");
+});
+
+test("indent puts an item inside the one above it, whatever the width of its mark", () => {
+  expect(run(indentItem, "- a\n- b|")).toBe("- a\n  - b|");
+  expect(run(indentItem, "1. a\n2. b|")).toBe("1. a\n   2. b|");
+  expect(run(indentItem, "1. a\n- b|")).toBe("1. a\n   - b|");
+  expect(run(indentItem, "10. a\n11. b|")).toBe("10. a\n    11. b|");
+  expect(run(indentItem, "- a\n  - b\n- c|")).toBe("- a\n  - b\n  - c|");
+  expect(run(indentItem, "- a\n⟦- b\n  - c⟧")).toBe("- a\n  ⟦- b\n    - c⟧");
+});
+
+test("a list indented with tabs goes on with tabs", () => {
+  expect(run(indentItem, "- a\n\t- b\n- c|")).toBe("- a\n\t- b\n\t- c|");
+  expect(run(outdentItem, "- a\n\t- b\n\t\t- c|")).toBe("- a\n\t- b\n\t- c|");
+});
+
+test("outdent goes back to the level of the parent", () => {
+  expect(run(outdentItem, "1. a\n   - b|")).toBe("1. a\n- b|");
+  expect(run(outdentItem, "- a\n  - b\n    - c|")).toBe("- a\n  - b\n  - c|");
+});
+
 test("indent and outdent move list lines by two spaces", () => {
   expect(run(indentItem, "- a|")).toBe("  - a|");
   expect(run(outdentItem, "  - a|")).toBe("- a|");

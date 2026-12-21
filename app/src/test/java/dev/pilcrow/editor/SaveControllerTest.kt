@@ -322,4 +322,163 @@ class SaveControllerTest {
         drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
         assertNull(controller.newerVersion())
     }
+
+    @Test fun `undoing after a write that emptied the file writes the old text back`() {
+        open()
+        drive.truncateThenThrow = true
+        controller.onTextChanged("two\n")
+        controller.flush()
+        assertEquals("", text())
+        drive.truncateThenThrow = false
+        controller.onTextChanged("one\n")
+        clock.advance(2000)
+        assertEquals("one\n", text())
+        assertEquals(SaveState.SAVED, states.last())
+        assertNull(drafts.unsavedFor(uri))
+    }
+
+    @Test fun `after a failed write, a version from another device is asked about, not overwritten`() {
+        open()
+        drive.failWrites = true
+        controller.onTextChanged("two\n")
+        controller.flush()
+        drive.failWrites = false
+        drive.externalChange(uri, "theirs\n".toByteArray(), 9_000)
+        controller.retry()
+        assertEquals(SaveState.CONFLICT, states.last())
+        assertEquals("theirs\n", text())
+        assertEquals("two\n", drafts.unsavedFor(uri)!!.second)
+    }
+
+    @Test fun `undoing after a failed write does not overwrite a version from another device`() {
+        open()
+        drive.failWrites = true
+        controller.onTextChanged("two\n")
+        controller.flush()
+        drive.failWrites = false
+        drive.externalChange(uri, "theirs\n".toByteArray(), 9_000)
+        controller.onTextChanged("one\n")
+        clock.advance(2000)
+        assertEquals("theirs\n", text())
+    }
+
+    @Test fun `what our own broken write left behind is still ours after another try that never started`() {
+        open()
+        drive.breakAfter = 2
+        controller.onTextChanged("two\n")
+        controller.flush()
+        assertEquals("tw", text())
+        drive.breakAfter = null
+        drive.failWrites = true
+        controller.onTextChanged("another line\n")
+        controller.flush()
+        drive.failWrites = false
+        controller.retry()
+        assertEquals("another line\n", text())
+        assertFalse(states.contains(SaveState.CONFLICT))
+    }
+
+    @Test fun `keep mine is not asked twice when its write fails`() {
+        open()
+        drive.externalChange(uri, "theirs\n".toByteArray(), 9_000)
+        controller.onTextChanged("mine\n")
+        controller.flush()
+        assertEquals(SaveState.CONFLICT, states.last())
+        drive.failWrites = true
+        controller.resolve(ConflictChoice.MINE)
+        assertEquals(SaveState.FAILED, states.last())
+        drive.failWrites = false
+        controller.retry()
+        assertEquals("mine\n", text())
+        assertEquals(1, drafts.list().count { it.name.contains("other version") })
+    }
+
+    @Test fun `new text with the old end behind it is our own broken write`() {
+        open("a long first text\n")
+        drive.failWrites = true
+        controller.onTextChanged("short\n")
+        controller.flush()
+        drive.failWrites = false
+        drive.externalChange(uri, "short\n first text\n".toByteArray().copyOf(18), 9_000)
+        controller.retry()
+        assertEquals("short\n", text())
+        assertFalse(states.contains(SaveState.CONFLICT))
+    }
+
+    @Test fun `after a failed write nothing is written until the file can be read again`() {
+        open()
+        drive.failWrites = true
+        controller.onTextChanged("two\n")
+        controller.flush()
+        drive.failWrites = false
+        drive.unreadable = true
+        controller.retry()
+        assertEquals(SaveState.FAILED, states.last())
+        assertEquals(0, drive.writes)
+        drive.unreadable = false
+        controller.retry()
+        assertEquals("two\n", text())
+        assertEquals(SaveState.SAVED, states.last())
+    }
+
+    @Test fun `until the file is whole again, the text stays an unsaved draft`() {
+        open()
+        drive.truncateThenThrow = true
+        controller.onTextChanged("two\n")
+        controller.flush()
+        controller.onTextChanged("one\n")
+        controller.flush()
+        assertEquals(SaveState.FAILED, states.last())
+        assertEquals("one\n", drafts.unsavedFor(uri)!!.second)
+    }
+
+    @Test fun `undoing after a save that never reached the file takes back the warning`() {
+        open()
+        controller.onTextChanged("two\n")
+        drive.revoked = true
+        controller.flush()
+        assertEquals(SaveState.FAILED, states.last())
+        controller.onTextChanged("one\n")
+        assertEquals(SaveState.SAVED, states.last())
+    }
+
+    @Test fun `keep mine answers the question also when both versions are the same`() {
+        open()
+        controller.restore("one\n", baseHash = "typed on some older version")
+        assertEquals(SaveState.CONFLICT, states.last())
+        controller.resolve(ConflictChoice.MINE)
+        assertEquals(SaveState.SAVED, states.last())
+    }
+
+    @Test fun `keep mine puts the version it replaces under the drafts`() {
+        open()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        controller.onTextChanged("two\n")
+        controller.flush()
+        controller.resolve(ConflictChoice.MINE)
+        val other = drafts.list().single { it.name == "Weekly review (other version).md" }
+        assertEquals("from the laptop\n", drafts.read(other.id))
+        assertNotNull("it is a copy to look back at, not text that waits to be saved", other.savedAt)
+        assertNull(drafts.unsavedFor(uri))
+    }
+
+    @Test fun `keep mine does not replace a version it could not keep`() {
+        open()
+        drive.externalChange(uri, "from the laptop\n".toByteArray(), 9_000)
+        controller.onTextChanged("two\n")
+        controller.flush()
+        drive.unreadable = true
+        controller.resolve(ConflictChoice.MINE)
+        assertEquals(SaveState.FAILED, states.last())
+        assertEquals("from the laptop\n", text())
+        assertEquals("two\n", drafts.unsavedFor(uri)!!.second)
+    }
+
+    @Test fun `a copy keeps the kind of file it was made from`() {
+        assertEquals("Weekly review (phone).md", SaveController.copyName("Weekly review.md"))
+        assertEquals("Trip budget (phone).csv", SaveController.copyName("Trip budget.csv"))
+        assertEquals("Garden plan (phone).html", SaveController.copyName("Garden plan.html"))
+        assertEquals("Untitled (phone).md", SaveController.copyName("Untitled"))
+        assertEquals(".notes (phone).md", SaveController.copyName(".notes"))
+    }
 }

@@ -7,12 +7,17 @@ import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 
 data class DocMeta(val name: String, val size: Long?, val lastModified: Long?, val mime: String?)
 
 /** The app no longer has permission for this file. The user has to pick it again. */
 class NeedsPicker(cause: Throwable? = null) : Exception(cause)
+
+/** The file holds more than [TextCodec.MAX_OPEN_BYTES]. */
+class TooLarge : Exception()
 
 /** Files that live with another app (Drive), reached by their content URI. */
 interface DocumentStore {
@@ -28,6 +33,9 @@ interface DocumentStore {
 
     /** False when the app can no longer reach this file, without asking the provider. Cheap enough for every Home row. */
     fun hasAccess(uri: String): Boolean
+
+    /** False when the app may only read this file. */
+    fun canWrite(uri: String): Boolean
 
     /** A short name for where the file lives: "Drive", "This phone". Empty when unknown. */
     fun providerLabel(uri: String): String
@@ -60,7 +68,19 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
     }
 
     override fun read(uri: String): ByteArray = guarded {
-        resolver.openInputStream(uri.toUri())?.use { it.readBytes() } ?: throw IOException("No stream for $uri")
+        resolver.openInputStream(uri.toUri())?.use { it.readAtMost(TextCodec.MAX_OPEN_BYTES) } ?: throw IOException("No stream for $uri")
+    }
+
+    /** All of the stream, unless it is longer than `limit`. A provider need not report a size, or the right one. */
+    private fun InputStream.readAtMost(limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > limit) throw TooLarge()
+            out.write(buffer, 0, n)
+        }
     }
 
     override fun write(uri: String, bytes: ByteArray) = guarded {
@@ -99,11 +119,14 @@ class SafDocumentStore(private val context: Context) : DocumentStore {
         }
     }
 
-    override fun hasAccess(uri: String): Boolean =
+    override fun hasAccess(uri: String): Boolean = holds(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    override fun canWrite(uri: String): Boolean = holds(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+
+    private fun holds(uri: String, permission: Int): Boolean =
         try {
             // Counts both kinds of grant: kept ones, and ones lent for as long as the app is open.
-            context.checkUriPermission(uri.toUri(), Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
-                PackageManager.PERMISSION_GRANTED
+            context.checkUriPermission(uri.toUri(), Process.myPid(), Process.myUid(), permission) == PackageManager.PERMISSION_GRANTED
         } catch (e: Exception) {
             // Unknown: say yes, and let opening the note find out.
             true

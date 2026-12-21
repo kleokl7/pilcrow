@@ -130,8 +130,16 @@ class MainActivity : ComponentActivity(), Session.Effects {
             override fun handleOnBackPressed() = onSession { onBackPressed() }
         })
 
-        handleIntent(intent)
+        // Android builds the screen again after a change of display size or language, or when it had stopped the app in
+        // the background, and hands over the first intent once more. The user may be somewhere else by then.
+        if (savedInstanceState == null) handleIntent(intent)
+        else savedInstanceState.getString(OPEN_NOTE)?.let { uri -> onSession { openAgain(uri) } }
         showWebApp()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        session.openNote?.let { outState.putString(OPEN_NOTE, it) }
     }
 
     private fun darkPaper() = when (prefs.theme) {
@@ -260,6 +268,8 @@ class MainActivity : ComponentActivity(), Session.Effects {
     private fun handleIntent(intent: Intent?) {
         val uri = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_EDIT) return
+        // From the list of recent apps Android repeats the intent of a visit that is over, for a file no longer lent.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val canWrite = intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
         onSession { openUri(uri.toString(), canWrite, fromPicker = false) }
     }
@@ -365,7 +375,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
     override fun launchCreate(suggestedName: String) = runOnUiThread {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/markdown"
+            type = DocKind.typeFor(suggestedName)
             putExtra(Intent.EXTRA_TITLE, suggestedName)
         }
         if (!destroyed) createDocument.launch(intent)
@@ -392,6 +402,8 @@ class MainActivity : ComponentActivity(), Session.Effects {
     override fun closeApp() = runOnUiThread { finish() }
 
     private companion object {
+        /** In the saved state of the screen: the address of the note that was open. */
+        const val OPEN_NOTE = "openNote"
         const val START_URL = "https://appassets.androidplatform.net/assets/editor/index.html"
         const val PAUSE_WAIT_MS = 1500L
         /** How long after a tap the window it opened may still name the link's address. */

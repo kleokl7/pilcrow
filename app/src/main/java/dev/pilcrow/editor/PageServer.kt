@@ -10,7 +10,7 @@ import java.util.UUID
  * can show itself, run its scripts and load from the web, but cannot touch the app, open windows by itself or move
  * the app away. ".invalid" names nothing on the internet, so a request this server does not answer goes nowhere.
  *
- * Only the newest page is kept. Thread-safe: pages are prepared on the main thread and served on WebView's.
+ * Only the newest page is kept. Thread-safe: pages are prepared on the session's thread and served on WebView's.
  */
 class PageServer(private val newId: () -> String = { UUID.randomUUID().toString() }) {
 

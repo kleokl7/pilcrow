@@ -122,7 +122,7 @@ class SessionTest {
         openNote(canWrite = false, fromPicker = false)
         val doc = last("document")
         assertTrue(doc.getBoolean("readOnly"))
-        assertEquals("This note opened without permission to save. Open it from Pilcrow's home screen to edit it.", doc.getString("notice"))
+        assertEquals("Pilcrow may read this note but not change it. To edit it, go back and choose it with Open a note.", doc.getString("notice"))
         type("typed anyway")
         clock.advance(5000)
         assertEquals(0, drive.writes)
@@ -393,6 +393,35 @@ class SessionTest {
         assertFalse("the offer comes back until it is answered", last("document").isNull("draftOfferAt"))
         session.answerDraftOffer(true)
         assertEquals("yesterday's unsaved words\n", last("document").getString("text"))
+    }
+
+    @Test fun `restoring a draft keeps what was typed since the note was opened`() {
+        drafts.put(uri, "Weekly review.md", "yesterday's unsaved words\n")
+        openNote()
+        type("one, and a new paragraph\n")
+        session.answerDraftOffer(true)
+        clock.advance(2000)
+        assertEquals("yesterday's unsaved words\n", String(drive.bytes(uri)))
+        assertEquals("one, and a new paragraph\n", drafts.unsavedFor(uri)!!.second)
+    }
+
+    @Test fun `the open note is known, so that a screen built again can show it`() {
+        assertNull(session.openNote)
+        openNote()
+        assertEquals(uri, session.openNote)
+        session.closeDocument()
+        assertNull(session.openNote)
+    }
+
+    @Test fun `a note opened again waits for the web app and is editable only where it may be written`() {
+        drive.put(uri, "Weekly review.md", "one\n".toByteArray())
+        session.openAgain(uri)
+        assertTrue(emitted.isEmpty())
+        session.onWebReady()
+        assertFalse(last("document").getBoolean("readOnly"))
+        drive.readOnly += uri
+        session.openAgain(uri)
+        assertTrue(last("document").getBoolean("readOnly"))
     }
 
     @Test fun `my text survives typing after load theirs`() {
@@ -796,5 +825,31 @@ class SessionTest {
         assertEquals(19, prefs.getInt("textSize"))
         assertTrue(prefs.getBoolean("serif"))
         assertEquals("name", prefs.getString("sort"))
+    }
+
+    @Test fun `a recent note the app may only read opens read-only`() {
+        openNote(canWrite = false, fromPicker = false)
+        session.closeDocument()
+        drive.readOnly += uri
+        session.openRecent(idOf(uri))
+        assertTrue(last("document").getBoolean("readOnly"))
+        assertFalse(last("document").getString("notice").contains("home screen"))
+    }
+
+    @Test fun `a file too large for the phone's memory is not read at all`() {
+        drive.put(uri, "export.csv", ByteArray(TextCodec.MAX_OPEN_BYTES + 1) { 0x61 })
+        session.onWebReady()
+        session.openUri(uri, canWrite = true, fromPicker = true)
+        assertEquals(0, drive.reads)
+        assertEquals("home", types().last { it != "notice" })
+        assertEquals("This file is larger than 16 MB. Pilcrow cannot open it.", last("notice").getString("message"))
+    }
+
+    @Test fun `a file whose size only shows while it is read is refused the same way`() {
+        drive.put(uri, "export.csv", "a,b\n".toByteArray())
+        drive.tooLarge = true
+        session.onWebReady()
+        session.openUri(uri, canWrite = true, fromPicker = true)
+        assertEquals("This file is larger than 16 MB. Pilcrow cannot open it.", last("notice").getString("message"))
     }
 }

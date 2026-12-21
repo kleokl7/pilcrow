@@ -27,4 +27,14 @@ class DocKindTest {
         assertEquals("markdown", DocKind.of("notes.txt", "text/plain"))
         assertEquals("markdown", DocKind.of("Untitled", null))
     }
+
+    @Test fun `a new file gets the type that goes with its name`() {
+        assertEquals("text/markdown", DocKind.typeFor("Weekly review.md"))
+        assertEquals("text/markdown", DocKind.typeFor("Untitled"))
+        assertEquals("text/plain", DocKind.typeFor("notes.txt"))
+        assertEquals("text/html", DocKind.typeFor("Garden plan (phone).html"))
+        assertEquals("image/svg+xml", DocKind.typeFor("Logo.SVG"))
+        assertEquals("text/csv", DocKind.typeFor("Budget.csv"))
+        assertEquals("text/tab-separated-values", DocKind.typeFor("Budget.tsv"))
+    }
 }

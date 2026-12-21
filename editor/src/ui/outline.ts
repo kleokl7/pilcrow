@@ -2,7 +2,6 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { renderInline } from "../editor/blocks";
 import { h } from "./dom";
-import { icon } from "./icons";
 
 type Entry = { title: string; pos: number; level: number; done?: boolean };
 
@@ -44,11 +43,10 @@ export function outline(view: EditorView, close: () => void) {
     for (const entry of entries.slice(0, limit)) {
       const line = doc.lineAt(entry.pos);
       const control = h("button", { type: "button", class: "pc-jump" },
-        entry.done === undefined ? h("span", { class: "pc-level" }, "H" + entry.level)
+        entry.done === undefined ? h("span", { class: "pc-level", "aria-label": "Level " + entry.level }, "#".repeat(entry.level))
           : h("span", { class: entry.done ? "pc-check pc-check-on" : "pc-check", "aria-label": entry.done ? "Done" : "To do" }),
-        h("span", { class: entry.done ? "pc-done-text" : "" }, renderInline(entry.title)),
-        h("span", { class: "pc-line-no" }, String(line.number)));
-      control.style.paddingLeft = `${Math.min(3, entry.level - 1) * 14}px`;
+        h("span", { class: entry.done ? "pc-done-text" : "" }, renderInline(entry.title)));
+      control.dataset.level = String(entry.level);
       control.addEventListener("click", () => {
         close();
         view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 18 }) });
@@ -65,8 +63,8 @@ export function outline(view: EditorView, close: () => void) {
     return button;
   };
   const headTab = tab("Headings", headings);
-  const tasksTab = tab(tasks.length && tasks.length <= limit ? `Tasks · ${tasks.filter(t => t.done).length}/${tasks.length}` : "Tasks", tasks);
+  const tasksTab = tab(tasks.length && tasks.length <= limit ? `Tasks ${tasks.filter(t => t.done).length}/${tasks.length}` : "Tasks", tasks);
   if (!headings.length && tasks.length) show(tasks, tasksTab);
   else show(headings, headTab);
-  return h("div", { class: "pc-outline" }, h("h2", {}, icon("outline"), "Note outline"), h("p", {}, stats.join("  ·  ")), tabs, body);
+  return h("div", { class: "pc-outline" }, h("h2", {}, "Note outline"), h("p", {}, stats.join(", ")), tabs, body);
 }

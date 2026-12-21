@@ -75,4 +75,19 @@ class TextCodecTest {
         assertFalse(d.bom)
         assertEquals(0, TextCodec.encode(d.text, d.eol, d.bom).size)
     }
+
+    @Test fun oldMacEndingsRoundTripByteForByte() {
+        val b = "a\rb\r".toByteArray()
+        val d = ok(b)
+        assertEquals("a\nb\n", d.text)
+        assertFalse(d.mixedEol)
+        assertArrayEquals(b, roundTrip(b))
+    }
+
+    @Test fun aLoneCarriageReturnAmongOtherEndingsIsFlagged() {
+        val d = ok("a\nb\rc\n".toByteArray())
+        assertTrue(d.mixedEol)
+        assertEquals(Eol.LF, d.eol)
+        assertEquals("a\nb\nc\n", d.text)
+    }
 }

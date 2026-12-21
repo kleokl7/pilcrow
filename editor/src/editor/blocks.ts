@@ -46,9 +46,9 @@ export function parseTable(src: string): ParsedTable {
   return { header, align, rows: lines.slice(2).map((l) => fit(cells(l))) };
 }
 
-/** Number of top-level keys in a YAML frontmatter block. */
-export function countProperties(frontmatter: string): number {
-  return frontmatter.split("\n").filter((l) => /^[^\s#-][^:]*:/.test(l)).length;
+/** The top-level keys of a YAML frontmatter block. */
+export function propertyNames(frontmatter: string): string[] {
+  return frontmatter.split("\n").flatMap((l) => /^([^\s#-][^:]*):/.exec(l)?.[1].trim() ?? []);
 }
 
 const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[\[(.+?)\]\]|\[(.+?)\]\((.+?)\)/g;
@@ -130,11 +130,15 @@ class PropertiesWidget extends WidgetType {
     return other.source === this.source;
   }
   toDOM(view: EditorView) {
-    const count = countProperties(this.source);
+    const names = propertyNames(this.source);
     const bar = document.createElement("div");
     bar.className = "pc-props";
     bar.setAttribute("role", "button");
-    bar.textContent = count === 1 ? "1 property" : `${count} properties`;
+    const count = bar.appendChild(document.createElement("b"));
+    count.textContent = names.length === 1 ? "1 property" : `${names.length} properties`;
+    const list = bar.appendChild(document.createElement("span"));
+    list.className = "pc-props-names";
+    list.textContent = names.join(", ");
     // Second line of the block: the first key.
     revealOnTap(bar, view, (from) => from + this.source.indexOf("\n") + 1);
     return bar;

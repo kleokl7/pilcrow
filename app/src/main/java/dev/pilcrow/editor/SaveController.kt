@@ -45,6 +45,13 @@ class SaveController(
     private var eol = Eol.LF
     private var bom = false
     private var knownBytes = ByteArray(0)
+        set(value) {
+            field = value
+            knownHash = null
+        }
+
+    /** [hashOf] of [knownBytes], worked out once: it goes on every draft, which is every few keystrokes. */
+    private var knownHash: String? = null
     private var knownMeta = DocMeta("", null, null, null)
     private var savedText = ""
     private var text = ""
@@ -55,15 +62,22 @@ class SaveController(
 
     /** True after a write of our own failed or did not read back: the file may now hold part of it. */
     private var ownWriteInDoubt = false
+
+    /** What the file held when it was last looked at after such a write, if the next save may replace it. */
+    private var leftBehind: ByteArray? = null
     private var state = SaveState.SAVED
 
-    val isDirty: Boolean get() = text != savedText
+    /**
+     * True when the file may not hold the text: it was changed, or a write of ours went wrong halfway. Without the
+     * second half, undoing back to the old text after such a write would leave the file as that write left it: empty.
+     */
+    val isDirty: Boolean get() = text != savedText || ownWriteInDoubt
 
     /** True when the file holds the text and no question is open: the only state in which the note may be replaced. */
     val isSettled: Boolean get() = state == SaveState.SAVED && !isDirty
 
     /** The fingerprint of the file version the text is being typed on. */
-    fun baseHash(): String = hashOf(knownBytes)
+    fun baseHash(): String = knownHash ?: hashOf(knownBytes).also { knownHash = it }
 
     fun currentText(): String = text
 
@@ -79,16 +93,19 @@ class SaveController(
         text = savedText
         attempted = null
         ownWriteInDoubt = false
+        leftBehind = null
         emit(SaveState.SAVED)
     }
 
     fun onTextChanged(newText: String) {
         text = newText
         cancelPending()
-        drafts.put(uri, name, newText, hashOf(knownBytes))
+        drafts.put(uri, name, newText, baseHash())
         if (!isDirty) {
             // Back to what is on Drive (an undo, for example): there is nothing to restore later.
             drafts.markSaved(uri)
+            // A save that failed before it reached the file has nothing left to try again.
+            if (state == SaveState.FAILED) emit(SaveState.SAVED)
             return
         }
         pending = scheduler.schedule(AUTOSAVE_MS) { save(guard = true) }
@@ -101,8 +118,8 @@ class SaveController(
     fun restore(draftText: String, baseHash: String?) {
         cancelPending()
         text = draftText
-        drafts.put(uri, name, draftText, baseHash ?: hashOf(knownBytes))
-        if (baseHash != null && baseHash != hashOf(knownBytes)) {
+        drafts.put(uri, name, draftText, baseHash ?: baseHash())
+        if (baseHash != null && baseHash != baseHash()) {
             emit(SaveState.CONFLICT)
             return
         }
@@ -127,7 +144,7 @@ class SaveController(
                 Resolution.Saved
             }
             ConflictChoice.THEIRS -> {
-                drafts.put(uri, name, text, hashOf(knownBytes))
+                drafts.put(uri, name, text, baseHash())
                 Resolution.Reload(store.read(uri), store.meta(uri))
             }
             ConflictChoice.COPY -> Resolution.NeedsCopyTarget(copyName(name), TextCodec.encode(text, eol, bom))
@@ -148,7 +165,14 @@ class SaveController(
 
     private fun save(guard: Boolean) {
         pending = null
-        if (!isDirty) return
+        if (!isDirty) {
+            // Nothing to write. A question or a warning that is still on screen has its answer.
+            if (state != SaveState.SAVED) {
+                drafts.markSaved(uri)
+                emit(SaveState.SAVED)
+            }
+            return
+        }
         val saving = text
         emit(SaveState.SAVING)
         try {
@@ -157,6 +181,8 @@ class SaveController(
                 return
             }
             val out = TextCodec.encode(saving, eol, bom)
+            // When this fails nothing is written: a version that cannot be kept is not replaced.
+            if (!guard) keepOtherVersion(out)
             attempted = out
             ownWriteInDoubt = true
             store.write(uri, out)
@@ -166,6 +192,7 @@ class SaveController(
                 return
             }
             ownWriteInDoubt = false
+            leftBehind = null
             knownBytes = out
             knownMeta = store.meta(uri)
             savedText = saving
@@ -174,6 +201,19 @@ class SaveController(
         } catch (e: Exception) {
             emit(SaveState.FAILED)
         }
+    }
+
+    /** "Keep mine" replaces what another device wrote. That version goes under Recent drafts first, for a week. */
+    private fun keepOtherVersion(mine: ByteArray) {
+        val other = store.read(uri)
+        // The user has decided about this version: if the write fails, the next try does not ask again.
+        leftBehind = other
+        if (other.isEmpty() || other.contentEquals(mine)) return
+        val text = when (val decoded = TextCodec.decode(other)) {
+            is DecodeResult.Ok -> decoded.doc.text
+            is DecodeResult.ReadOnly -> decoded.text
+        }
+        drafts.putKept(uri, withSuffix(name, "other version"), text, baseHash = null, saved = true)
     }
 
     /** The provider may need a moment before a write shows up; look twice before calling it lost. */
@@ -185,13 +225,27 @@ class SaveController(
 
     /** True when the file on Drive is no longer what this controller last read or wrote. */
     private fun changedElsewhere(): Boolean {
-        // After a write of our own went wrong the file can hold anything from nothing to all of it.
-        // That is our doing, not another device's: write again rather than ask.
-        if (ownWriteInDoubt) return false
-        if (sameAsKnown(store.meta(uri))) return false
-        // Metadata moved or is not reported: only the content can tell.
+        if (!ownWriteInDoubt && sameAsKnown(store.meta(uri))) return false
+        // Metadata moved or is not reported, or a write of our own went wrong: only the content can tell.
         val current = store.read(uri)
-        return !current.contentEquals(knownBytes) && !(attempted?.let { current.contentEquals(it) } ?: false)
+        if (current.contentEquals(knownBytes)) return false
+        if (!ownWriteInDoubt) return attempted?.contentEquals(current) != true
+        // What our own write left is ours to replace, and nobody is asked. Anything else came from another device.
+        if (leftBehind?.contentEquals(current) != true && !brokenOffWrite(current)) return true
+        leftBehind = current
+        return false
+    }
+
+    /**
+     * True when a write of [attempted] that stopped somewhere explains the content: the start of the new text, down to
+     * nothing at all, or that start with the rest of the old text behind it, where a provider does not empty the file first.
+     */
+    private fun brokenOffWrite(current: ByteArray): Boolean {
+        val new = attempted ?: return false
+        var same = 0
+        while (same < current.size && same < new.size && current[same] == new[same]) same++
+        if (same == current.size) return true
+        return knownBytes.size == current.size && (same until current.size).all { current[it] == knownBytes[it] }
     }
 
     /** True when size and time are both reported and are those of the version this controller knows. */
@@ -212,10 +266,12 @@ class SaveController(
         const val AUTOSAVE_MS = 2000L
         const val READ_BACK_RETRY_MS = 400L
 
-        fun copyName(name: String): String {
+        fun copyName(name: String): String = withSuffix(name, "phone")
+
+        /** "Budget.csv" → "Budget (phone).csv". The extension stays: it decides how the file opens. */
+        private fun withSuffix(name: String, suffix: String): String {
             val dot = name.lastIndexOf('.')
-            val stem = if (dot > 0) name.substring(0, dot) else name
-            return "$stem (phone).md"
+            return if (dot > 0) "${name.substring(0, dot)} ($suffix)${name.substring(dot)}" else "$name ($suffix).md"
         }
     }
 }

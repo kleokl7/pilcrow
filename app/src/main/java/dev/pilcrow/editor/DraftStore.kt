@@ -22,7 +22,6 @@ data class DraftInfo(
 private fun sha256(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-/** First 16 hex characters of the SHA-256 of a URI: the id of its working draft and of its recents entry. */
 /**
  * Replaces a file in one step, so that a process stopped in the middle leaves the old file or the new one,
  * never half of one.
@@ -36,6 +35,7 @@ internal fun writeAtomically(target: File, text: String) {
     }
 }
 
+/** First 16 hex characters of the SHA-256 of a URI: the id of its working draft and of its recents entry. */
 fun idOf(uri: String): String = sha256(uri.toByteArray()).take(16)
 
 /** A short fingerprint of file content. */
@@ -45,7 +45,7 @@ fun hashOf(bytes: ByteArray): String = sha256(bytes).take(32)
  * Copies of the text on the phone itself, so that nothing typed is lost when Drive cannot be reached.
  *
  * Each file has one working draft, rewritten as the user types. A working draft can be set aside as a
- * kept draft; kept drafts are only ever removed by the user's own answer. Unsaved drafts are never pruned.
+ * kept draft, which typing never touches. Unsaved drafts only ever go by the user's own answer; saved ones go after a week.
  */
 class DraftStore(private val dir: File, private val now: () -> Long) {
     private val index = File(dir, "index.json")
@@ -70,9 +70,13 @@ class DraftStore(private val dir: File, private val now: () -> Long) {
         return kept
     }
 
-    /** Stores text straight into a kept draft: used for text that has no open note to go to. */
-    fun putKept(uri: String, name: String, text: String, baseHash: String?): DraftInfo {
-        val kept = DraftInfo(freshId(uri), uri, name, now(), null, baseHash, kept = true)
+    /**
+     * Stores text straight into a kept draft: used for text that has no open note to go to.
+     * With `saved` it is only there to look back at: it is never offered, and goes after seven days.
+     */
+    fun putKept(uri: String, name: String, text: String, baseHash: String?, saved: Boolean = false): DraftInfo {
+        val at = now()
+        val kept = DraftInfo(freshId(uri), uri, name, at, if (saved) at else null, baseHash, kept = true)
         writeAtomically(File(dir, "${kept.id}.txt"), text)
         save(load() + kept)
         return kept

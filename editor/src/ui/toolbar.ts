@@ -36,7 +36,13 @@ const HISTORY: Button[] = [
   { label: "Redo", face: icon('<path d="M16 5l4 4-4 4"/><path d="M19.5 9H10a5 5 0 0 0 0 10h3"/>'), run: redo },
 ];
 
-/** The formatting bar that sits directly above the keyboard. Without `formatting`, only Undo and Redo. */
+/**
+ * The formatting bar that sits directly above the keyboard. Without `formatting`, only Undo and Redo.
+ *
+ * A note opens for reading, and the bar comes with the cursor. Before the first tap in the text the cursor stands
+ * unseen at the top or where it was left, and a button would change a line that nobody is looking at. Undo and Redo
+ * also show while reading once there is something to undo: a checkbox can be ticked without a cursor.
+ */
 export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolean }): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "pc-toolbar";
@@ -58,16 +64,26 @@ export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolea
       // The command runs on the tap itself: a swipe along the bar starts on a button too.
       button.addEventListener("click", () => b.run(opts.editor.view));
     }
+    return el;
   };
-  if (opts.formatting ?? true) group(FORMAT, "pc-tb-scroll");
-  else bar.appendChild(document.createElement("div")).className = "pc-tb-space";
+  const { view } = opts.editor;
+  const format = (opts.formatting ?? true) ? group(FORMAT, "pc-tb-scroll") : null;
   group(HISTORY, "pc-tb-fixed");
   const [back, forward] = bar.querySelectorAll<HTMLButtonElement>(".pc-tb-fixed button");
-  const syncHistory = () => {
-    back.disabled = undoDepth(opts.editor.view.state) === 0;
-    forward.disabled = redoDepth(opts.editor.view.state) === 0;
+  let editing = view.hasFocus;
+  const sync = () => {
+    back.disabled = undoDepth(view.state) === 0;
+    forward.disabled = redoDepth(view.state) === 0;
+    if (format) format.hidden = !editing;
+    bar.hidden = !editing && back.disabled && forward.disabled;
   };
-  opts.editor.view.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of(syncHistory)) });
-  syncHistory();
+  for (const [event, on] of [["focus", true], ["blur", false]] as const) {
+    view.contentDOM.addEventListener(event, () => {
+      editing = on;
+      sync();
+    });
+  }
+  view.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of(sync)) });
+  sync();
   return bar;
 }

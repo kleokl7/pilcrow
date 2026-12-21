@@ -1,7 +1,7 @@
 import { ensureSyntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { blockField, blockPreview, countProperties, parseTable, renderInline } from "../src/editor/blocks";
+import { blockField, blockPreview, parseTable, propertyNames, renderInline } from "../src/editor/blocks";
 import { markdownLanguage } from "../src/editor/setup";
 import { describe_ } from "./helpers/decos";
 
@@ -35,8 +35,8 @@ test("parseTable pads short rows and reads centre and default alignment", () => 
   expect(parseTable("a | b | c\n:-: | --- | -\n1")).toEqual({ header: ["a", "b", "c"], align: ["center", null, null], rows: [["1", "", ""]] });
 });
 
-test("countProperties counts top-level keys only", () => {
-  expect(countProperties("---\ntype: review\ntags:\n  - a\n  - b\nweek: 46\n---")).toBe(3);
+test("propertyNames finds the top-level keys only", () => {
+  expect(propertyNames("---\ntype: review\ntags:\n  - a\n  - b\nweek: 46\n---")).toEqual(["type", "tags", "week"]);
 });
 
 test("table is replaced when the cursor is outside and shown when inside", () => {
@@ -79,10 +79,11 @@ test("the rendered table has the cells of the source and a tap reveals the sourc
 
 test("the properties widget counts and names its keys", () => {
   const view = new EditorView({ parent: document.body, state: stateWith("---\na: 1\nb: 2\n---\n\ntext", 20) });
-  expect(view.dom.querySelector(".pc-props")!.textContent).toBe("2 properties");
+  expect(view.dom.querySelector(".pc-props b")!.textContent).toBe("2 properties");
+  expect(view.dom.querySelector(".pc-props-names")!.textContent).toBe("a, b");
   view.destroy();
   const one = new EditorView({ parent: document.body, state: stateWith("---\na: 1\n---\n\ntext", 15) });
-  expect(one.dom.querySelector(".pc-props")!.textContent).toBe("1 property");
+  expect(one.dom.querySelector(".pc-props b")!.textContent).toBe("1 property");
   one.destroy();
 });
 

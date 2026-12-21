@@ -13,7 +13,7 @@ export function templateList(choose: (id: Template) => void) {
   const list = h("div", { class: "pc-templates" }, h("h2", {}, "Start with a template"));
   for (const { id, label, detail } of templates) {
     const button = h("button", { type: "button", class: "pc-template", "aria-label": label },
-      h("span", { class: "pc-tile " + id }, icon(id)),
+      icon(id),
       h("span", { class: "pc-note-text" }, h("span", { class: "pc-note-name" }, label), h("span", { class: "pc-note-place" }, detail)),
       icon("next"));
     button.addEventListener("click", () => choose(id));

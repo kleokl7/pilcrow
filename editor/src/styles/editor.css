@@ -6,8 +6,10 @@
 #app .cm-line { padding: 0 18px 0 34px; }
 #app .cm-cursor, #app .cm-dropCursor { border-left: 2px solid var(--caret); margin-left: -1px; }
 #app .cm-placeholder { color: var(--ink-3); }
-@media (min-width: 800px) {
-  #app .cm-content { flex: none; width: 800px; min-width: 0; margin-inline: auto; }
+@media (min-width: 660px) {
+  #app .cm-content { flex: none; width: min(100%, var(--measure)); min-width: 0; margin-inline: auto; }
+  /* The source of a page or a table is code: its lines are as long as they are. */
+  #app .pc-code .cm-content { width: min(100%, 1000px); }
 }
 /* The plain colours are for a WebView older than Chrome 111, which has no color-mix; see the end of this file. */
 #app .cm-selectionBackground, #app .cm-content ::selection { background: rgba(193, 95, 60, 0.24) !important; }
@@ -17,12 +19,12 @@
 #app .cm-searchMatch-selected { background: rgba(193, 95, 60, 0.55); }
 
 /* ---------- The find bar: CodeMirror's search panel, with fields and buttons sized for a thumb ---------- */
-#app .pc-find { padding: 5px 6px 4px 12px; }
+#app .pc-find { padding: 5px max(6px, (100vw - var(--measure)) / 2) 4px max(12px, (100vw - var(--measure)) / 2); }
 #app .pc-find-row { display: flex; align-items: center; min-height: 46px; }
 #app .pc-find-row[hidden] { display: none; }
 #app .pc-find-input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 0; border-radius: 10px; outline: none; background: var(--surface); font-size: 16px; caret-color: var(--caret); }
-#app .pc-find-input::placeholder { color: var(--ink-3); }
-#app .pc-find-input:focus { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+#app .pc-find-input::placeholder { color: var(--ink-2); }
+#app .pc-find-input:focus { box-shadow: inset 0 0 0 1.5px var(--primary); }
 #app .pc-find-count { flex: none; min-width: 2.5em; padding: 0 4px 0 8px; text-align: right; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 #app .pc-find-btn { width: 38px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); display: grid; place-items: center; }
 #app .pc-find-btn:active, #app .pc-find-btn[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
@@ -33,7 +35,7 @@
 
 #app .pc-find-options { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px 0; }
 #app .pc-find-options .pc-find-do { font-size: 13px; height: 32px; padding: 0 9px; color: var(--ink-2); }
-#app .pc-find-options [aria-pressed="true"] { color: var(--mark); background: var(--mark-tint); box-shadow: none; }
+#app .pc-find-options [aria-pressed="true"] { color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
 #app .pc-find-count { margin-left: auto; }
 @media (max-height: 360px) {
   .pc-editor-screen:has(.pc-find) .pc-toolbar { display: none; }
@@ -53,11 +55,11 @@
 .pc-mark { color: var(--mark); font-weight: 400; font-style: normal; }
 
 /* Headings. --lh is the height of one text line, --pt the space above it; the margin mark needs both. */
-.pc-h1, .pc-h2, .pc-h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.033em; }
+.pc-h1, .pc-h2, .pc-h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; }
 .pc-h1 { font-size: 1.78em; line-height: 1.2; padding-bottom: 2px !important; --lh: calc(var(--text-size) * 2.14); }
 .pc-h2 { font-size: 1.35em; line-height: 1.3; padding-top: 4px !important; --lh: calc(var(--text-size) * 1.755); --pt: 4px; }
 .pc-h3 { font-size: 1.13em; line-height: 1.35; padding-top: 2px !important; --lh: calc(var(--text-size) * 1.526); --pt: 2px; }
-.pc-quote { padding-left: 50px !important; color: var(--ink-2); background-image: linear-gradient(var(--primary), var(--primary)); background-size: 3px 100%; background-position: 34px 0; background-repeat: no-repeat; }
+.pc-quote { padding-left: 50px !important; color: var(--ink-2); background-image: linear-gradient(var(--mark), var(--mark)); background-size: 3px 100%; background-position: 34px 0; background-repeat: no-repeat; }
 
 /* The mark of the line the cursor is on hangs in the margin, so the words never jump sideways. */
 #app .pc-formatted .cm-line[data-mark]::before {
@@ -66,6 +68,13 @@
   display: flex; align-items: center; justify-content: flex-end;
   font: 400 13px/1 var(--mono); letter-spacing: 0; color: var(--mark);
 }
+
+/* Four marks and more are wider than the margin. */
+#app .pc-formatted .cm-line[data-mark^="####"]::before { font-size: 10px; letter-spacing: -.15em; }
+
+/* CodeMirror sets an empty image on each side of a hidden mark, to hold the cursor. A line may break at an image, which
+   put the full stop after a link on a line of its own. Out of the flow it cannot, and only where the cursor is not. */
+#app .pc-formatted .cm-line:not(.pc-active) .cm-widgetBuffer { position: absolute; }
 
 .pc-strong { font-weight: 700; }
 .pc-em { font-style: italic; }
@@ -79,12 +88,14 @@ span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; backgr
   --hang: calc(var(--pc-lead, 0) * var(--pc-space, 4.4px) + var(--pc-marker, 12px) + var(--pc-space, 4.4px));
   padding-left: calc(34px + var(--hang)); text-indent: calc(-1 * var(--hang));
 }
-#app .pc-formatted .cm-line[data-li="task"] { --pc-marker: 26px; padding-top: 3px; padding-bottom: 3px; }
+#app .pc-formatted .cm-line[data-li="task"] { --pc-marker: 28px; padding-top: 3px; padding-bottom: 3px; }
 #app .pc-formatted .cm-line[data-li="ordered"] { --pc-marker: 1.1em; }
 #app .pc-formatted .cm-line[data-li] > * { text-indent: 0; }
 .pc-bullet { display: inline-block; width: 12px; height: 1em; position: relative; vertical-align: baseline; }
 .pc-bullet::before { content: ""; position: absolute; left: 2px; top: 0.52em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); }
-.pc-check { display: inline-block; box-sizing: border-box; width: 19px; height: 19px; margin-right: 7px; vertical-align: -3.5px; border: 1.6px solid var(--ink-3); border-radius: 5.5px; cursor: pointer; }
+.pc-check { position: relative; display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; border: 1.6px solid var(--ink-3); border-radius: 6px; cursor: pointer; }
+/* A thumb is wider than the box. It takes taps from the margin to the words, and to half way to the next line. */
+.pc-check::after { content: ""; position: absolute; inset: -8px -9px -8px -16px; }
 .pc-check-on { background: #33735e center / 13px 13px no-repeat; border-color: #33735e;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.4l3 3 6-6.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .pc-task-done { color: var(--ink-2); }
@@ -102,8 +113,10 @@ span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; backgr
 .pc-table td { padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 .pc-table th:first-child { border-radius: 9px 0 0; }
 .pc-table th:last-child { border-radius: 0 9px 0 0; }
-.pc-props { margin: 2px 18px 0 34px; padding: 7px 12px 7px 16px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font: 14px/1.5 var(--ui); cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-.pc-props::after { content: ""; width: 7px; height: 7px; margin: -3px 3px 0 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.pc-props { margin: 2px 18px 0 34px; padding: 8px 14px 8px 16px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font: 14px/1.5 var(--ui); cursor: pointer; display: flex; gap: 10px; align-items: center; }
+.pc-props b { flex: none; font-weight: 600; }
+.pc-props-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-props::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 3px 0 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
 
 /* ---------- Line numbers: in the margin the text already leaves on the left ----------
    --lh is the height of the line's first row and --pt the space above it, as for the margin marks.
@@ -119,7 +132,7 @@ span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; backgr
   font: 400 11px/1 var(--mono); letter-spacing: 0; text-indent: 0; font-variant-numeric: tabular-nums;
   color: var(--ink-3); pointer-events: none;
 }
-#app .pc-lines .pc-active[data-ln]::before { color: var(--ink-2); }
+#app .pc-lines .pc-active[data-ln]:not([data-mark])::before { color: var(--ink-2); }
 
 /* ---------- Source of HTML, SVG and CSV ---------- */
 .pc-tok-tag { color: var(--mark); }

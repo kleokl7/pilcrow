@@ -19,8 +19,18 @@ object DocKind {
     /** The types the picker and "Open with" offer besides Markdown and plain text. */
     val OTHER_TYPES: List<String> = BY_TYPE.keys.toList()
 
-    fun of(name: String, mime: String?): String {
-        val extension = name.substringAfterLast('.', "").lowercase()
-        return BY_EXTENSION[extension] ?: BY_TYPE[mime?.lowercase()?.substringBefore(';')?.trim()] ?: "markdown"
-    }
+    private val TYPE_FOR = mapOf(
+        "html" to "text/html", "htm" to "text/html", "xhtml" to "application/xhtml+xml",
+        "svg" to "image/svg+xml",
+        "csv" to "text/csv", "tsv" to "text/tab-separated-values", "tab" to "text/tab-separated-values",
+        "txt" to "text/plain",
+    )
+
+    /** The type to create a file of this name with. The wrong one makes Android add an extension of its own. */
+    fun typeFor(name: String): String = TYPE_FOR[extension(name)] ?: "text/markdown"
+
+    private fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
+
+    fun of(name: String, mime: String?): String =
+        BY_EXTENSION[extension(name)] ?: BY_TYPE[mime?.lowercase()?.substringBefore(';')?.trim()] ?: "markdown"
 }
