@@ -87,7 +87,7 @@ class MlKitInkEngine private constructor(private val context: Context, private v
 
     private fun connected(): Boolean {
         val network = context.getSystemService(ConnectivityManager::class.java)
-        return network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        return network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     /** The library must never take the app down with it, whatever is wrong with it on some phone. */
