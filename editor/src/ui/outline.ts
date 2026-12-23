@@ -1,6 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { renderInline } from "../editor/blocks";
+import { foldInk } from "../ink/format";
 import { h } from "./dom";
 
 type Entry = { title: string; pos: number; level: number; done?: boolean };
@@ -31,7 +32,7 @@ export function outline(view: EditorView, close: () => void) {
   const count = (n: number, name: string) => `${n.toLocaleString()} ${name}${n === 1 ? "" : "s"}`;
   const stats = [count(doc.lines, "line")];
   if (doc.length <= 1_000_000) {
-    const words = state.sliceDoc().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+    const words = foldInk(state.sliceDoc(), "").match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
     stats.unshift(count(words, "word"));
     if (words) stats.push(`${Math.ceil(words / 220)} min read`);
   }

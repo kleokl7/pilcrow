@@ -1,6 +1,7 @@
 import { type EditorState, type Extension, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
+import { InkWidget, chosenInk, inkAt } from "../ink/block";
 import { type MarksMode, selectionActive, selectionTouches } from "./reveal";
 
 export type Align = "left" | "center" | "right" | null;
@@ -150,10 +151,18 @@ class PropertiesWidget extends WidgetType {
 
 function build(state: EditorState): DecorationSet {
   const doc = state.doc;
+  const chosen = chosenInk(state);
   const out: Range<Decoration>[] = [];
   syntaxTree(state).iterate({
     enter: (node) => {
       if (node.name === "Document") return true;
+      // Handwriting is drawn wherever the cursor is: its data is nothing to read or type in.
+      const ink = inkAt(state, node);
+      if (ink) {
+        const widget = new InkWidget(ink.ink, chosen === ink.from);
+        out.push(Decoration.replace({ kind: "block", block: true, widget }).range(ink.from, ink.to));
+        return false;
+      }
       if (node.name === "Table" || (node.name === "Frontmatter" && node.from === 0)) {
         const from = doc.lineAt(node.from).from;
         // A Frontmatter node ends after the line break of its closing "---".
@@ -170,12 +179,12 @@ function build(state: EditorState): DecorationSet {
   return Decoration.set(out, true);
 }
 
-/** Tables and frontmatter drawn as blocks. A state field, because CodeMirror only takes block replacements from one. */
+/** Tables, frontmatter and handwriting drawn as blocks. A state field, because CodeMirror only takes block replacements from one. */
 export const blockField = StateField.define<DecorationSet>({
   create: build,
   update(value, tr) {
     const focusChanged = selectionActive(tr.startState) !== selectionActive(tr.state);
-    if (tr.docChanged || tr.selection || focusChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return build(tr.state);
+    if (tr.docChanged || tr.selection || focusChanged || chosenInk(tr.startState) !== chosenInk(tr.state) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return build(tr.state);
     return value;
   },
   provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))],
