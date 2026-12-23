@@ -1,11 +1,10 @@
 import { isolateHistory } from "@codemirror/commands";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
-  Annotation, type ChangeSpec, EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateEffect, StateField, type TransactionSpec,
+  Annotation, type ChangeSpec, EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateEffect, StateField, type Text, Transaction, type TransactionSpec,
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
-import type { SyntaxNodeRef, Tree } from "@lezer/common";
-import { type Drawing, INK_INFO, inkBlock, inkData, parseInk } from "./format";
+import { type Drawing, inkBlock, inkData, inkLines, parseInk } from "./format";
 import { inkSvg, inkView } from "./svg";
 
 /** A drawing's data, read when it is first drawn. */
@@ -42,57 +41,34 @@ export interface InkActions {
 }
 export const inkActions = Facet.define<InkActions, InkActions | null>({ combine: (values) => values[0] ?? null });
 
-/**
- * The parser keeps the tree of a block that did not change, so the tree stands for the text it was read from. Without
- * this every keystroke would copy the data of every drawing in the note.
- */
-const known = new WeakMap<Tree, Ink>();
+const listed = new WeakMap<Text, InkRange[]>();
+/** What was found last. A drawing that did not change keeps its data, which can be long, and what was read from it. */
+let latest: InkRange[] = [];
 
-/** The drawing that a top-level syntax node is, or null for any other node. */
-export function inkAt(state: EditorState, ref: SyntaxNodeRef): InkRange | null {
-  if (ref.name !== "FencedCode") return null;
-  const { doc } = state;
-  const { node } = ref;
-  const info = node.getChild("CodeInfo");
-  if (!info || info.to - info.from !== INK_INFO.length || doc.sliceString(info.from, info.to) !== INK_INFO) return null;
-  const open = doc.lineAt(node.from);
-  const close = doc.lineAt(node.to);
-  // Without a closing fence it is code that is still being typed.
-  if (close.number - open.number < 2 || node.lastChild?.name !== "CodeMark") return null;
-  const dataFrom = open.to + 1;
-  const dataTo = close.from - 1;
-  let ink = node.tree ? known.get(node.tree) : undefined;
-  if (!ink) {
-    ink = new Ink(doc.sliceString(dataFrom, dataTo));
-    if (node.tree) known.set(node.tree, ink);
-  }
-  return { from: open.from, to: close.to, dataFrom, dataTo, data: ink.data, ink };
-}
-
-const listed = new WeakMap<Tree, InkRange[]>();
-
-/** Every drawing in the part of the note that has been parsed. */
-export function inkBlocks(state: EditorState): InkRange[] {
-  const tree = syntaxTree(state);
-  let out = listed.get(tree);
+/** Every drawing in the note. */
+export function inkBlocks({ doc }: EditorState): InkRange[] {
+  let out = listed.get(doc);
   if (!out) {
-    const found: InkRange[] = [];
-    tree.iterate({
-      enter: (node) => {
-        if (node.name === "Document") return true;
-        const range = inkAt(state, node);
-        if (range) found.push(range);
-        return false;
-      },
+    const lines = [...doc.iterLines()];
+    out = inkLines(lines).map(([open, close], i) => {
+      const { from, to: openTo } = doc.line(open + 1);
+      const { from: closeFrom, to } = doc.line(close + 1);
+      const data = close - open === 2 ? lines[open + 1] : lines.slice(open + 1, close).join("\n");
+      const same = latest[i]?.data === data ? latest[i] : latest.find((one) => one.data === data);
+      const ink = same?.ink ?? new Ink(data);
+      return { from, to, dataFrom: openTo + 1, dataTo: closeFrom - 1, data: ink.data, ink };
     });
-    listed.set(tree, (out = found));
+    listed.set(doc, (latest = out));
   }
   return out;
 }
 
+/** True when a piece of the note has a drawing in it, or is in one. */
+export const touchesInk = (state: EditorState, from: number, to: number): boolean => inkBlocks(state).some((ink) => from < ink.to && to > ink.from);
+
 /** For the find bar: a match inside a drawing's data is not a word of the note. */
 export function outsideInk(_match: string, state: EditorState, from: number, to: number): boolean {
-  return !inkBlocks(state).some((ink) => from < ink.to && to > ink.from);
+  return !touchesInk(state, from, to);
 }
 
 // ---------- The drawing in the formatted view ----------
@@ -180,6 +156,15 @@ export class InkWidget extends WidgetType {
 /** Marks a change that is meant to rewrite a drawing. */
 const rewrites = Annotation.define<boolean>();
 
+/** What is left of a change to many places, such as a list made of a selection, without the places in and at a drawing. */
+function passOver(tr: Transaction, blocks: InkRange[]): TransactionSpec[] {
+  const changes: ChangeSpec[] = [];
+  tr.changes.iterChanges((from, to, _newFrom, _newTo, insert) => {
+    if (!blocks.some((ink) => from <= ink.to && to >= ink.from)) changes.push({ from, to, insert });
+  }, true);
+  return changes.length ? [{ changes, userEvent: tr.annotation(Transaction.userEvent) }] : [];
+}
+
 /**
  * Keeps drawings whole while the note around them is edited. The fences are not on screen, so nobody would see that a
  * letter typed against one, or a line break deleted beside it, had turned the drawing into code.
@@ -199,7 +184,7 @@ const guard = EditorState.transactionFilter.of((tr) => {
         else if (a < to && b > from) cut = true;
       }, true);
       if (gone) continue;
-      if (cut) return [];
+      if (cut) return passOver(tr, blocks);
       const start = tr.changes.mapPos(from, 1);
       const end = tr.changes.mapPos(to, -1);
       if (start > 0 && tr.newDoc.sliceString(start - 1, start) !== "\n") breaks.push({ from: start, insert: "\n" });
@@ -305,15 +290,31 @@ const foldField = StateField.define<Folds>({
   update(value, tr) {
     let open = tr.docChanged ? value.open.map((at) => tr.changes.mapPos(at, -1)) : value.open;
     for (const effect of tr.effects) if (effect.is(unfoldInk)) open = [...open, effect.value];
-    if (open === value.open && !tr.docChanged && syntaxTree(tr.startState) === syntaxTree(tr.state)) return value;
+    if (open === value.open && !tr.docChanged) return value;
     return folds(tr.state, open);
   },
   provide: (field) => [EditorView.decorations.from(field, (value) => value.set), EditorView.atomicRanges.of((view) => view.state.field(field).set)],
 });
 
+/** Backspace after folded data, or Delete before it, chooses the data. One key must not take away what looks like one letter. */
+function chooseFold(forward: boolean) {
+  return (view: EditorView): boolean => {
+    const { empty, head } = view.state.selection.main;
+    if (!empty) return false;
+    let found = false;
+    view.state.field(foldField).set.between(head, head, (from, to) => {
+      if (head !== (forward ? from : to)) return;
+      found = true;
+      view.dispatch({ selection: { anchor: from, head: to } });
+      return false;
+    });
+    return found;
+  };
+}
+
 /** In the source view the data of a drawing is one short line until it is tapped. */
 export function inkFold(): Extension {
-  return foldField;
+  return [foldField, Prec.highest(keymap.of([{ key: "Backspace", run: chooseFold(false) }, { key: "Delete", run: chooseFold(true) }]))];
 }
 
 // ---------- Changes to the note ----------

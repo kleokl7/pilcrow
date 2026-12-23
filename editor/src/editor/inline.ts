@@ -2,7 +2,7 @@ import { type EditorState, type Extension, Facet, type Range, RangeSet, StateEff
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { inkAt } from "../ink/block";
+import { touchesInk } from "../ink/block";
 import { type MarksMode, revealedAt, selectionActive, selectionTouches } from "./reveal";
 import { BulletWidget, CheckboxWidget, RuleWidget } from "./widgets";
 
@@ -140,14 +140,15 @@ export function buildDecorations(
         }
 
         if (name === "FencedCode" || name === "CodeBlock") {
-          if (inkAt(state, ref)) return false; // drawn by the block widgets
-          eachLine(from, to, (lf) => lineClass(lf, "pc-codeblock"));
+          // A drawing is drawn by the block widgets, also one that a block above it seems to have taken in.
+          eachLine(from, to, (lf) => touchesInk(state, lf, lf + 1) || lineClass(lf, "pc-codeblock"));
           if (name === "FencedCode") {
             const revealed = revealedAt(state, { name, from, to });
             const open = doc.lineAt(from);
             const close = doc.lineAt(to);
-            hideOrDim(Math.max(open.from, from), open.to, revealed);
-            if (close.number !== open.number && node.lastChild?.name === "CodeMark") hideOrDim(node.lastChild.from, close.to, revealed);
+            if (!touchesInk(state, open.from, open.to)) hideOrDim(Math.max(open.from, from), open.to, revealed);
+            // At the end of a note a block that is still open can reach into the empty line below its only fence.
+            if (node.lastChild?.name === "CodeMark" && node.lastChild.from >= close.from && close.number !== open.number && !touchesInk(state, close.from, close.to)) hideOrDim(node.lastChild.from, close.to, revealed);
           }
           return false;
         }

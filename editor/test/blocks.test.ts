@@ -2,7 +2,7 @@ import { ensureSyntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { blockField, blockPreview, parseTable, propertyNames, renderInline } from "../src/editor/blocks";
-import { markdownLanguage } from "../src/editor/setup";
+import { createEditor, markdownLanguage } from "../src/editor/setup";
 import { describe_ } from "./helpers/decos";
 
 function stateWith(doc: string, cursor: number) {
@@ -93,4 +93,14 @@ test("a note opens with its properties collapsed, although the cursor starts ins
   expect(describe_(idle.field(blockField))).toContain("block.properties@0-12");
   const focused = idle.update({ effects: setFocused.of(true) }).state;
   expect(describe_(focused.field(blockField))).toEqual([]);
+});
+
+test("a note that ends in a code block nobody has closed opens", () => {
+  for (const doc of ["```\n", "Hello\n\n```\n", "Hello\n\n```js\n"]) {
+    for (const cursor of [0, doc.length]) {
+      const editor = createEditor({ parent: document.body, doc, mode: "formatted", readOnly: false, cursor, onChange() {}, onOpenUrl() {} });
+      expect(editor.getText()).toBe(doc);
+      editor.destroy();
+    }
+  }
 });

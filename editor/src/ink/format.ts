@@ -145,23 +145,50 @@ export function parseInk(data: string): Drawing | null {
   return { width, strokes };
 }
 
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+/** Starts the data of a drawing, in this version of the format or a later one. */
+const DATA = /^v\d+ \d/;
+
+/**
+ * The drawings of a note, as the numbers of their first and last line, counted from 0. They are looked up in the text and
+ * not in the parsed note: the parser stops a while below the screen, and a drawing it has not reached has to be safe too.
+ * A block of code above that is still open does not take a drawing. One that is a longer fence does: that is an example.
+ */
+export function inkLines(lines: string[]): [number, number][] {
+  const out: [number, number][] = [];
+  /** What closes the block of code this line is in, where that block began, and the drawings that seem to be in it. */
+  let inside: { closes: RegExp; from: number; ink: boolean; held: [number, number][] } | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const open = FENCE.exec(lines[i]);
+    if (!open) continue;
+    const [, fence, info] = open;
+    const closes = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
+    // An indented one belongs to a list, and is code there.
+    const ink = info.trim() === INK_INFO && lines[i][0] === fence[0];
+    if (ink && DATA.test(lines[i + 1] ?? "") && closes.test(lines[i + 2] ?? "")) {
+      const found: [number, number] = [i, i + 2];
+      if (inside) inside.ink = false;
+      // By the rules of Markdown the end of the drawing would also end the block around it.
+      if (!inside || inside.closes.test(lines[i + 2])) out.push(found);
+      else inside.held.push(found);
+      i += 2;
+    } else if (inside) {
+      if (!inside.closes.test(lines[i])) continue;
+      // Something else than data between the fences: a drawing that was damaged.
+      if (inside.ink && i - inside.from > 1) out.push([inside.from, i]);
+      inside = null;
+    } else if (fence[0] !== "`" || !info.includes("`")) {
+      inside = { closes, from: i, ink, held: [] };
+    }
+  }
+  if (inside) out.push(...inside.held);
+  return out;
+}
+
 /** `text` with each handwriting block replaced, for places that show or count a note's words outside the editor. */
 export function foldInk(text: string, instead: string): string {
   if (!text.includes(INK_INFO)) return text;
-  const out: string[] = [];
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-    if (!open || (open[1][0] === "`" && open[2].includes("`"))) {
-      out.push(lines[i]);
-      continue;
-    }
-    const closes = new RegExp(`^ {0,3}${open[1][0]}{${open[1].length},}[ \\t]*$`);
-    let end = i + 1;
-    while (end < lines.length && !closes.test(lines[end])) end++;
-    if (open[2].trim() === INK_INFO && end < lines.length) out.push(instead);
-    else out.push(...lines.slice(i, end + 1));
-    i = end;
-  }
-  return out.join("\n");
+  for (const [from, to] of inkLines(lines).reverse()) lines.splice(from, to - from + 1, instead);
+  return lines.join("\n");
 }
