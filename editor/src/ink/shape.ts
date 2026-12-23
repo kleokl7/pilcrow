@@ -1,7 +1,5 @@
-import type { Point, Stroke } from "./format";
+import { PEN, type Point, type Stroke, penOf } from "./format";
 
-/** How thick a line is with even pressure, in units of the page. */
-const PEN = 2.3;
 /** Pressure is drawn in this many steps, so that a drawing is a handful of paths and not one per point. */
 const LEVELS = 8;
 /** How far a line may move when points are left out, and how much its pressure may. */
@@ -10,9 +8,9 @@ const PRESSURE_TOLERANCE = 24;
 
 const levelOf = (p: number) => Math.min(LEVELS - 1, Math.floor((p / 256) * LEVELS));
 
-/** Even pressure (level 4) draws PEN; the lightest about two thirds of it, the strongest a quarter more. */
-export function strokeWidth(level: number): number {
-  return PEN * (0.64 + 0.09 * level);
+/** Even pressure (level 4) draws the pen as thick as it is; the lightest about two thirds of it, the strongest a quarter more. */
+export function strokeWidth(level: number, pen = PEN): number {
+  return pen * (0.64 + 0.09 * level);
 }
 
 function distance(p: Point, a: Point, b: Point): number {
@@ -54,7 +52,7 @@ export function simplify(stroke: Stroke): Stroke {
 
 export interface Run {
   level: number;
-  /** SVG path data, drawn with strokeWidth(level) and round ends. Canvas takes it too, as a Path2D. */
+  /** SVG path data, drawn with strokeWidth(level, pen) and round ends. Canvas takes it too, as a Path2D. */
   d: string;
 }
 
@@ -125,7 +123,7 @@ export function bounds(strokes: Stroke[]): Bounds {
 /** True when a circle of radius `r` at (x, y) touches the drawn line. */
 export function hits(stroke: Stroke, x: number, y: number, r: number): boolean {
   const spot = { x, y, p: 0 };
-  const reach = r + strokeWidth(4) / 2;
+  const reach = r + penOf(stroke) / 2;
   return stroke.some((point, i) => distance(spot, stroke[Math.max(0, i - 1)], point) <= reach);
 }
 

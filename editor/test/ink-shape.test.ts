@@ -1,5 +1,6 @@
 import type { Point, Stroke } from "../src/ink/format";
 import { bounds, hits, runs, simplify, strokeWidth, writtenLines } from "../src/ink/shape";
+import { inkSvg } from "../src/ink/svg";
 
 const at = (x: number, y: number, p = 128): Point => ({ x, y, p });
 const between = (a: Point, b: Point, n = 10): Stroke => Array.from({ length: n + 1 }, (_, i) => at(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n));
@@ -72,6 +73,28 @@ test("more pressure draws a thicker line, a little", () => {
   expect(levels[0]).toBeLessThan(levels[levels.length - 1]);
   expect(strokeWidth(7)).toBeGreaterThan(strokeWidth(0));
   expect(strokeWidth(7) / strokeWidth(0)).toBeLessThan(3);
+});
+
+test("a thicker pen draws a thicker line at every pressure", () => {
+  for (const level of [0, 4, 7]) expect(strokeWidth(level, 4.6)).toBeCloseTo(2 * strokeWidth(level));
+});
+
+test("simplify keeps the pen of a stroke", () => {
+  const [first, ...rest] = between(at(0, 0), at(50, 0));
+  expect(simplify([{ ...first, pen: 6 }, ...rest])[0].pen).toBe(6);
+});
+
+test("the eraser hits a thick line at its edge", () => {
+  const thin = [at(0, 0), at(100, 0)];
+  const thick = [{ ...thin[0], pen: 6 }, thin[1]];
+  expect(hits(thin, 50, 7, 5)).toBe(false);
+  expect(hits(thick, 50, 7, 5)).toBe(true);
+});
+
+test("a drawing in a note shows each pen in its own thickness", () => {
+  const thin = [at(0, 0), at(100, 0)];
+  const svg = inkSvg({ width: 384, strokes: [thin, [{ ...thin[0], pen: 6 }, thin[1]], thin] });
+  expect([...svg.querySelectorAll("path")].map((path) => Number(path.getAttribute("stroke-width")))).toEqual([strokeWidth(4), strokeWidth(4, 6)]);
 });
 
 test("bounds go around all strokes", () => {

@@ -21,6 +21,7 @@ class BridgeTest {
         override var serif = false
         override var sort = "latest"
         override var inkLanguage: String? = null
+        override var inkPen = 23
     }
     private val fx = object : Session.Effects {
         val urls = ArrayList<String>()
@@ -108,7 +109,7 @@ class BridgeTest {
             "answerDraftOffer" to listOf(false), "setViewMode" to listOf("source"), "setLineNumbers" to listOf(false),
             "requestDrafts" to listOf(), "readDraft" to listOf("id"), "discardDraft" to listOf("id"),
             "copyText" to listOf("text"), "openUrl" to listOf("https://example.com/"), "exitApp" to listOf(),
-            "preparePage" to listOf("p1", "<p></p>"), "setPosition" to listOf("t1", 12, 0),
+            "preparePage" to listOf("p1", "<p></p>"), "setPosition" to listOf("t1", 12, 0), "setInkPen" to listOf(38),
         )
         for ((call, args) in calls) assertTrue(call, bridge.receive(message(call, *args.toTypedArray())))
     }

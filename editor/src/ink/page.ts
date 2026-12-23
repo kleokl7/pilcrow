@@ -1,6 +1,6 @@
 import { h } from "../ui/dom";
 import { MEMORY, type Report, ahead } from "./ahead";
-import { EVEN, type Drawing, type Point, type Stroke, encodeStroke } from "./format";
+import { EVEN, type Drawing, PEN, type Point, type Stroke, encodeStroke, penOf } from "./format";
 import { bounds, hits, runs, simplify, strokeWidth } from "./shape";
 
 export interface WritingPageOptions {
@@ -8,6 +8,9 @@ export interface WritingPageOptions {
   drawing: Drawing | null;
   /** How wide an empty page is, in CSS pixels. A drawing keeps the width it was made with. */
   width: number;
+  /** The thickness of the pen that was chosen last. */
+  pen: number;
+  onPen(pen: number): void;
   /** Whether the note still has room when the drawing takes this many bytes. */
   room(size: number): boolean;
   /** The page as it is now, soon after each stroke. Null when nothing is on it. */
@@ -22,8 +25,8 @@ export interface WritingPageOptions {
 
 export interface WritingPage {
   el: HTMLElement;
-  /** What the Done button does. */
-  done(): void;
+  /** What the back button of the phone does: closes the row of choices, or else what Done does. */
+  back(): void;
   /** Reports what is still waiting, a line that is under way included. Call when the app leaves the screen. */
   flush(): void;
   destroy(): void;
@@ -42,6 +45,8 @@ export const RULE = 40;
 const ERASER = 9;
 /** A line that begins this far beside the page still belongs to it. */
 const EDGE = 14;
+/** The pens to choose from: their names and how thick they are, in units of the page. */
+export const PENS: [string, number][] = [["Fine", 1.4], ["Medium", PEN], ["Thick", 3.8], ["Extra thick", 6]];
 /** Points closer together than this say nothing new. */
 const NEAR = 0.6;
 /** How far ahead of the pen the line is drawn. */
@@ -55,6 +60,8 @@ const ERASER_BUTTONS = 32 | 2;
 const face = (paths: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const PEN_ICON = face('<path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.6 7l3.4 3.4"/>');
 const ERASER_ICON = face('<path d="M8.5 19.5l-4-4a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l4 4a1.8 1.8 0 0 1 0 2.6l-8.4 8.4z"/><path d="M9 8.5l6.5 6.5M8.5 19.5H20"/>');
+const PAGE_ICON = face('<path d="M6.5 3.5h7.5l4 4v13H6.5z"/><path d="M10 11l5 5M15 11l-5 5"/>');
+const STROKE_ICON = face('<path d="M4 15c3-6 5-8 6.5-6.5S9 15 11 15.5s4-6 5.5-5 0 4 3.5 3.5"/>');
 const UNDO_ICON = face('<path d="M8 5L4 9l4 4"/><path d="M4.5 9H14a5 5 0 0 1 0 10h-3"/>');
 const REDO_ICON = face('<path d="M16 5l4 4-4 4"/><path d="M19.5 9H10a5 5 0 0 0 0 10h3"/>');
 
@@ -102,20 +109,69 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     button.addEventListener("click", run);
     return button;
   };
+  /** The choices of the pen or the eraser, above the buttons. The row lies over the page, which keeps its size. */
+  let row: { el: HTMLElement; of: HTMLElement } | null = null;
+  const closeRow = (): boolean => {
+    if (!row) return false;
+    row.el.remove();
+    row.of.setAttribute("aria-expanded", "false");
+    row = null;
+    return true;
+  };
+  const openRow = (of: HTMLElement, label: string, choices: HTMLElement[]) => {
+    row = { el: h("div", { class: "pc-write-row", role: "group", "aria-label": label }, ...choices), of };
+    of.setAttribute("aria-expanded", "true");
+    tools.append(row.el);
+  };
+  const choice = (label: string, markup: string, on: boolean | null, run: () => void) => {
+    const button = h("button", { type: "button", class: "pc-write-choice" });
+    button.innerHTML = markup;
+    button.append(h("span", {}, label));
+    if (on !== null) button.setAttribute("aria-pressed", String(on));
+    button.addEventListener("click", () => {
+      closeRow();
+      run();
+    });
+    return button;
+  };
+  /** The thickness of the pen for the strokes to come. */
+  let chosen = PENS.some(([, thick]) => thick === opts.pen) ? opts.pen : PEN;
+  const choosePen = () => {
+    const open = row?.of === penTool;
+    closeRow();
+    choose(false);
+    if (open) return;
+    openRow(penTool, "Thickness", PENS.map(([label, thick]) =>
+      choice(label, `<svg viewBox="0 0 44 24" aria-hidden="true"><path d="M6 14c5-8 9-8 13-2s9 6 19-3" style="stroke-width:${thick}"/></svg>`, thick === chosen, () => {
+        chosen = thick;
+        opts.onPen(thick);
+      })));
+  };
+  const chooseEraser = () => {
+    const open = row?.of === eraserTool;
+    closeRow();
+    choose(true);
+    if (open) return;
+    const clear = choice("Whole page", PAGE_ICON, null, clearPage);
+    clear.disabled = !strokes.length;
+    openRow(eraserTool, "Eraser", [choice("One stroke", STROKE_ICON, true, () => {}), clear]);
+  };
   const choose = (eraser: boolean) => {
     erasing = eraser;
     penTool.setAttribute("aria-pressed", String(!eraser));
     eraserTool.setAttribute("aria-pressed", String(eraser));
   };
-  const penTool = tool("Pen", PEN_ICON, () => choose(false));
-  const eraserTool = tool("Eraser", ERASER_ICON, () => choose(true));
+  const penTool = tool("Pen", PEN_ICON, choosePen);
+  const eraserTool = tool("Eraser", ERASER_ICON, chooseEraser);
   const undoTool = tool("Undo", UNDO_ICON, () => step(past, future, false));
   const redoTool = tool("Redo", REDO_ICON, () => step(future, past, true));
   choose(false);
+  for (const button of [penTool, eraserTool]) button.setAttribute("aria-expanded", "false");
+  const tools = h("div", { class: "pc-write-tools", role: "toolbar", "aria-label": "Writing tools" }, penTool, eraserTool, h("i"), undoTool, redoTool);
   const el = h("div", { class: "pc-write", role: "dialog", "aria-modal": "true", "aria-label": "Handwriting" },
     h("header", { class: "pc-write-head" }, textButton("Cancel", "pc-write-cancel", cancel), h("h2", {}, "Handwriting"), textButton("Done", "pc-write-done", done)),
     sheet,
-    h("div", { class: "pc-write-tools", role: "toolbar", "aria-label": "Writing tools" }, penTool, eraserTool, h("i"), undoTool, redoTool),
+    tools,
   );
 
   // ---- Drawing ----
@@ -160,7 +216,8 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     let ready = inked.get(stroke);
     if (!ready) {
       const { top, bottom } = bounds([stroke]);
-      ready = { top: top - 3, bottom: bottom + 3, paths: runs(stroke).map(({ level, d }) => ({ width: strokeWidth(level), path: new Path2D(d) })) };
+      const thick = penOf(stroke);
+      ready = { top: top - thick, bottom: bottom + thick, paths: runs(stroke).map(({ level, d }) => ({ width: strokeWidth(level, thick), path: new Path2D(d) })) };
       inked.set(stroke, ready);
     }
     return ready;
@@ -201,8 +258,9 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   const paintWet = (from: number) => {
     const context = surface(wet, from === 0);
     if (!context || !line) return;
+    const thick = penOf(line.points);
     for (const { level, d } of runs(line.points.slice(Math.max(0, from - 2)))) {
-      context.lineWidth = strokeWidth(level);
+      context.lineWidth = strokeWidth(level, thick);
       context.stroke(new Path2D(d));
     }
   };
@@ -218,7 +276,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     if (Math.hypot(x - last.x, y - last.y) < NEAR) return;
     const end = line.points.slice(-2);
     for (const { level, d } of runs([...end, { x: Math.max(0, Math.min(width, x)), y: Math.max(0, y), p: end[end.length - 1].p }])) {
-      context.lineWidth = strokeWidth(level);
+      context.lineWidth = strokeWidth(level, penOf(line.points));
       context.stroke(new Path2D(d));
     }
     still = setTimeout(() => surface(tip, true), STILL_MS);
@@ -255,6 +313,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   };
   /** Takes the last step from one pile, does or undoes it, and puts it on the other. */
   function step(from: Change[][], to: Change[][], forward: boolean) {
+    closeRow();
     finish();
     const changes = from.pop();
     if (!changes) return;
@@ -270,6 +329,16 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     changed();
   };
   undoTool.disabled = redoTool.disabled = true;
+  /** One step, so Undo brings everything back. */
+  function clearPage() {
+    finish();
+    const changes = strokes.map((stroke, at): Change => ({ at, stroke, added: false })).reverse();
+    for (const change of changes) apply(change, true);
+    did(changes);
+    choose(false);
+    scrollTo(0);
+    paint();
+  }
 
   // ---- Pointers ----
 
@@ -318,7 +387,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     const pressed = line.pen && event.pressure > 0 ? event.pressure * 255 : last?.p ?? EVEN;
     const p = Math.round(last ? last.p + (pressed - last.p) * 0.4 : pressed);
     if (last && Math.hypot(x - last.x, y - last.y) < NEAR) return;
-    line.points.push({ x, y, p });
+    line.points.push(last || chosen === PEN ? { x, y, p } : { x, y, p, pen: chosen });
   };
 
   /** Ends the line under way and keeps it. */
@@ -333,7 +402,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     const { points, pen } = line;
     line = null;
     wipe();
-    const stroke = simplify(points.map(({ x, y, p }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, p })));
+    const stroke = simplify(points.map((point) => ({ ...point, x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 })));
     const change = { at: strokes.length, stroke, added: true };
     apply(change, true);
     const changes = [change];
@@ -419,20 +488,27 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     glide = requestAnimationFrame(roll);
   };
 
+  // Over the buttons too, the pen has a hand beside it that may rest on the page.
+  for (const name of ["pointerdown", "pointermove"] as const) {
+    tools.addEventListener(name, (event) => {
+      if (event.pointerType === "pen") lastPen = Date.now();
+    });
+  }
   sheet.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     cancelAnimationFrame(glide);
-    const pen = event.pointerType === "pen";
-    if (pen) lastPen = Date.now();
-    if (pen && !penSeen) penArrives();
+    const isPen = event.pointerType === "pen";
+    if (isPen) lastPen = Date.now();
+    if (isPen && !penSeen) penArrives();
     if (event.pointerType === "touch" && (line?.pen || Date.now() - lastPen < REST_MS)) return;
+    closeRow();
     try {
       sheet.setPointerCapture(event.pointerId);
     } catch {
       // The pointer is gone already. Its events still come here for as long as it is over the sheet.
     }
     const held: Held | null = line ?? rub;
-    const rubs = erasing || (pen && (event.buttons & ERASER_BUTTONS) > 0);
+    const rubs = erasing || (isPen && (event.buttons & ERASER_BUTTONS) > 0);
     const x = (event.clientX - box.left - margin) / scale;
     const beside = !rubs && (x < -EDGE || x > width + EDGE);
     const scrolls = event.pointerType === "touch" && (penSeen || fingers.size > 0);
@@ -452,7 +528,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
       }
     }
     if (held || beside || full) return;
-    const now: Held = { pointer: event.pointerId, pen, began: Date.now(), screenY: event.clientY };
+    const now: Held = { pointer: event.pointerId, pen: isPen, began: Date.now(), screenY: event.clientY };
     if (rubs) {
       rub = { ...now, changes: [], ...spot(event) };
       erase(event);
@@ -531,7 +607,9 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
 
   return {
     el,
-    done,
+    back() {
+      if (!closeRow()) done();
+    },
     flush,
     destroy() {
       if (timer !== null) clearTimeout(timer);

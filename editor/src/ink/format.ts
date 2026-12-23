@@ -7,7 +7,8 @@
  *
  * "v1" is the version, 384 the width of the page it was written on. A stroke is base64url text: the first point's
  * x, y and pressure, then for each next point the difference in x and y and its pressure. Coordinates are tenths of a
- * unit, as zigzag variable-length integers; a pressure is one byte. Each stroke stands on its own, so one can be added or
+ * unit, as zigzag variable-length integers; a pressure is one byte. A stroke of another pen than the usual one begins with
+ * the thickness of its pen, in tenths of a unit, and a dot: "38.AAAA". Each stroke stands on its own, so one can be added or
  * taken out without touching the others.
  */
 export interface Point {
@@ -15,6 +16,8 @@ export interface Point {
   y: number;
   /** Pressure, 0 to 255. A finger writes with EVEN. */
   p: number;
+  /** On the first point of a stroke: how thick its pen is, when that is not PEN. */
+  pen?: number;
 }
 export type Stroke = Point[];
 export interface Drawing {
@@ -23,10 +26,15 @@ export interface Drawing {
 }
 
 export const EVEN = 128;
+/** How thick a line of the usual pen is with even pressure, in units of the page. */
+export const PEN = 2.3;
+export const penOf = (stroke: Stroke): number => stroke[0]?.pen ?? PEN;
 export const INK_INFO = "handwriting";
 const VERSION = "v1";
 const SCALE = 10;
 const MAX_WIDTH = 5000;
+/** The thickest pen, in tenths of a unit. */
+const MAX_PEN = 200;
 /** Farther than any page: a number beyond it is damage, not handwriting. */
 const MAX_COORDINATE = 10_000_000;
 
@@ -91,12 +99,16 @@ function encode(stroke: Stroke): string {
     lastX = x;
     lastY = y;
   }
-  return toText(bytes);
+  const pen = stroke[0]?.pen;
+  return (pen === undefined ? "" : Math.round(pen * SCALE) + ".") + toText(bytes);
 }
 
 /** Null when the text is not a stroke. */
 export function decodeStroke(text: string): Stroke | null {
-  const bytes = toBytes(text);
+  const dot = text.indexOf(".");
+  const pen = dot < 0 ? null : text.slice(0, dot);
+  if (pen !== null && !(/^[1-9]\d{0,2}$/.test(pen) && Number(pen) <= MAX_PEN)) return null;
+  const bytes = toBytes(text.slice(dot + 1));
   if (!bytes?.length) return null;
   let at = 0;
   const int = (): number => {
@@ -118,6 +130,7 @@ export function decodeStroke(text: string): Stroke | null {
     if (p === undefined || !(Math.abs(x) <= MAX_COORDINATE && Math.abs(y) <= MAX_COORDINATE)) return null;
     stroke.push({ x: x / SCALE, y: y / SCALE, p });
   }
+  if (pen !== null) stroke[0].pen = Number(pen) / SCALE;
   return stroke;
 }
 

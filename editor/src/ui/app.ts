@@ -1,6 +1,7 @@
 import { type Appearance, type NativeApi, type NativeEvent, type RecentNote, installDispatcher } from "../bridge";
 import type { ViewMode } from "../editor/setup";
 import { appearancePanel } from "./appearance";
+import { PEN } from "../ink/format";
 import { displayName, h } from "./dom";
 import { outline } from "./outline";
 import { insertTemplate, templateList } from "./templates";
@@ -19,6 +20,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
   const reader = createInkReader({ native, sheets, toast: (message) => toast(message), screen: () => screen });
   let viewMode: ViewMode = "formatted";
   let lineNumbers = false;
+  let pen = PEN;
   let recents: RecentNote[] = [];
   let screen: EditorScreen | null = null;
   let home: ReturnType<typeof renderHome> | null = null;
@@ -131,6 +133,11 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       top: event.top,
       mode: viewMode,
       lineNumbers,
+      pen,
+      onPen: (chosen) => {
+        pen = chosen;
+        native.setInkPen(Math.round(chosen * 10));
+      },
       readOnly: event.readOnly,
       notice: event.notice,
       draftOfferAt: event.draftOfferAt,
@@ -198,6 +205,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       case "settings":
         viewMode = event.viewMode;
         lineNumbers = event.lineNumbers;
+        pen = (event.inkPen ?? PEN * 10) / 10;
         library.sort = event.sort ?? "latest";
         appearance.theme = event.theme ?? "system";
         appearance.textSize = event.textSize ?? 17;
@@ -268,7 +276,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
         if (top) {
           if (top.dismissable) top.close();
         } else if (screen) {
-          if (!screen.finishWriting() && !screen.closeFind()) closeDocument();
+          if (!screen.backFromWriting() && !screen.closeFind()) closeDocument();
         } else if (!home?.clearSearch()) {
           native.exitApp();
         }

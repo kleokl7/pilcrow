@@ -295,13 +295,19 @@ h2 { font: 600 22px/1.3 var(--display); letter-spacing: -.02em; overflow-wrap: a
 .pc-write-done:active { opacity: .78; }
 .pc-write-sheet { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: crosshair; }
 .pc-write-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.pc-write-tools { flex: none; height: 58px; display: flex; align-items: center; justify-content: space-around; border-top: 1px solid var(--rule); background: var(--key); padding: 0 max(8px, (100vw - 460px) / 2); }
+.pc-write-tools { position: relative; flex: none; height: 58px; display: flex; align-items: center; justify-content: space-around; border-top: 1px solid var(--rule); background: var(--key); padding: 0 max(8px, (100vw - 460px) / 2); }
 .pc-write-tools i { width: 1px; height: 26px; background: var(--rule); }
 .pc-write-tool { width: 56px; height: 46px; border-radius: 12px; display: grid; place-items: center; }
 .pc-write-tool svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .pc-write-tool:disabled { opacity: .35; }
 .pc-write-tool:active { background: var(--surface); }
 .pc-write-tool[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary); }
+.pc-write-row { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; justify-content: center; gap: 4px; padding: 8px max(8px, (100vw - 460px) / 2); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--key); }
+.pc-write-choice { flex: 1 1 0; max-width: 132px; min-height: 58px; padding: 6px 2px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 13.5px; color: var(--ink-2); }
+.pc-write-choice svg { width: 44px; height: 24px; fill: none; stroke: var(--ink); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pc-write-choice:active { background: var(--surface); }
+.pc-write-choice:disabled { opacity: .35; }
+.pc-write-choice[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary); font-weight: 600; }
 @media (max-height: 380px) {
   .pc-write-head { min-height: 50px; }
   .pc-write-tools { height: 48px; }

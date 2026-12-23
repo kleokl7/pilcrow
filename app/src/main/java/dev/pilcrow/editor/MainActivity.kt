@@ -464,6 +464,10 @@ private class PrefsSettings(private val prefs: SharedPreferences, private val on
         get() = prefs.getString("inkLanguage", null)
         set(value) = prefs.edit { putString("inkLanguage", value) }
 
+    override var inkPen: Int
+        get() = prefs.getInt("inkPen", 23)
+        set(value) = prefs.edit { putInt("inkPen", value) }
+
     private companion object {
         const val VIEW_MODE = "viewMode"
         const val LINE_NUMBERS = "lineNumbers"
