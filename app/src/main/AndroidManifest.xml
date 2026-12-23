@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The internet is only for HTML notes: their page may load styles, scripts and pictures from the web.
          The app's own page allows nothing from outside (see the Content-Security-Policy in editor/index.html). -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- WorkManager, which downloads a language for reading handwriting, asks for these two. One brings back work
+         after the phone restarts, the other runs work under a notification. Pilcrow has neither. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
     <application
         android:allowBackup="false"
@@ -40,5 +46,26 @@
                 <data android:mimeType="text/tab-separated-values" />
             </intent-filter>
         </activity>
+
+        <!-- The library that turns handwriting into text adds these to start itself, and WorkManager with it, along
+             with the app. It reports usage statistics to Google, so both start only once the user has turned it on
+             (MlKitInkEngine). -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+            <!-- Looks for an emoji font in Google's services at every start. No text in Pilcrow uses it. -->
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 </manifest>

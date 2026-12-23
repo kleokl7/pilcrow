@@ -41,6 +41,9 @@ class Session(
         var textSize: Int
         var serif: Boolean
         var sort: String
+
+        /** The language handwriting is turned into text in, or null while that is off. */
+        var inkLanguage: String?
     }
 
     private class Pending(val uri: String, val canWrite: Boolean, val fromPicker: Boolean)
@@ -83,7 +86,8 @@ class Session(
         webReady = true
         drafts.prune()
         emit(JSONObject().put("type", "settings").put("viewMode", settings.viewMode).put("lineNumbers", settings.lineNumbers)
-            .put("theme", settings.theme).put("textSize", settings.textSize).put("serif", settings.serif).put("sort", settings.sort))
+            .put("theme", settings.theme).put("textSize", settings.textSize).put("serif", settings.serif).put("sort", settings.sort)
+            .put("inkLanguage", settings.inkLanguage ?: JSONObject.NULL))
         val waiting = pending
         pending = null
         if (waiting != null) load(waiting.uri, waiting.canWrite, waiting.fromPicker) else emitHome()

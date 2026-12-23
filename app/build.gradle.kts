@@ -38,8 +38,16 @@ android {
         release {
             // No code shrinking: the editor reaches Kotlin through @JavascriptInterface names.
             isMinifyEnabled = false
+            // The code that reads handwriting comes for four kinds of processor. Phones have one of these two.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             signingConfig = signingConfigs.findByName("release")
         }
+    }
+
+    // Packed, the code of the handwriting library makes the download half as large.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
     }
 
     compileOptions {
@@ -57,6 +65,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
 }
