@@ -5,7 +5,7 @@ import { type EditorView, runScopeHandlers } from "@codemirror/view";
 import type { Drawing } from "../src/ink/format";
 import { inkBlock, inkData } from "../src/ink/format";
 import { composeInk, inkBlocks, insertInk, insertInkText, replaceInk } from "../src/ink/block";
-import { toggleBold, toggleBullet } from "../src/editor/commands";
+import { insertLink, toggleBold, toggleBullet } from "../src/editor/commands";
 import { openFind } from "../src/editor/find";
 import { type PilcrowEditor, type ViewMode, createEditor } from "../src/editor/setup";
 import { draftText } from "../src/ui/sheets";
@@ -203,6 +203,19 @@ describe("in the formatted view", () => {
     all();
     toggleBold(view);
     expect(text()).toBe(`**one**\n\n${BLOCK}\n\n**two**`);
+  });
+
+  test("a link made of a selection that ends at a drawing does not take the drawing into it", () => {
+    for (const doc of [`one two\n\n${BLOCK}`, `one two\n\n${BLOCK}\n\n${BLOCK}`, `${BLOCK}\n\none two`]) {
+      const view = open(doc);
+      view.dispatch({ selection: doc.startsWith("one") ? { anchor: 4, head: doc.length } : { anchor: 0, head: doc.length - 4 } });
+      insertLink(view);
+      expect(text()).toBe(doc);
+      // Text put in its place is another matter, also when it comes with a drawing.
+      view.dispatch({ changes: { from: 0, to: doc.length, insert: `new\n\n${BLOCK}\n` }, userEvent: "input.paste" });
+      expect(text()).toBe(`new\n\n${BLOCK}\n`);
+      editor.destroy();
+    }
   });
 
   test("the cursor steps over a drawing and never rests against its fences", () => {

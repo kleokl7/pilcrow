@@ -189,15 +189,22 @@ const guard = EditorState.transactionFilter.of((tr) => {
   if (tr.docChanged) {
     if (tr.annotation(rewrites) || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
     const breaks: ChangeSpec[] = [];
-    for (const { from, to } of blocks) {
+    for (const { from, to, data } of blocks) {
       let cut = false;
       let gone = false;
-      tr.changes.iterChangedRanges((a, b) => {
-        if (a <= from && b >= to) gone = true;
-        else if (a < to && b > from) cut = true;
+      tr.changes.iterChanges((a, b, _a, _b, insert) => {
+        if (a <= from && b >= to) {
+          gone = true;
+          // A command that puts the text back with something added, such as a link, must put the drawing back whole.
+          const lines = insert.length > data.length ? [...insert.iterLines()] : [];
+          const copies = lines.filter((line) => line === data).length;
+          if (copies > inkLines(lines).filter(([open]) => lines[open + 1] === data).length) cut = true;
+        } else if (a < to && b > from) {
+          cut = true;
+        }
       }, true);
-      if (gone) continue;
       if (cut) return passOver(tr, blocks);
+      if (gone) continue;
       const start = tr.changes.mapPos(from, 1);
       const end = tr.changes.mapPos(to, -1);
       if (start > 0 && tr.newDoc.sliceString(start - 1, start) !== "\n") breaks.push({ from: start, insert: "\n" });
