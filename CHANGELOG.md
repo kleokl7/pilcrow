@@ -15,6 +15,10 @@
 
 - The download grows from 7 MB to 10.5 MB, because of the code that reads handwriting.
 
+### Fixed
+
+- A note that ends in a code block nobody has closed could fail to open.
+
 ## 0.4.0 (2026-12-21)
 
 ### Fixed: your text and your files
