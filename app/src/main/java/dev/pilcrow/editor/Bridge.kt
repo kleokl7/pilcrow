@@ -10,10 +10,12 @@ import org.json.JSONObject
  * that still arrives is refused, so no message can run a call with arguments of the wrong kind.
  *
  * @param post runs a session call on the session's thread.
+ * @param ink runs a call about turning handwriting into text, on the same thread.
  * @param preparePage an HTML page to show, with the reference the web app will recognise it by.
  */
 class Bridge(
     private val post: (Session.() -> Unit) -> Unit,
+    private val ink: (InkController.() -> Unit) -> Unit,
     private val preparePage: (ref: String, html: String) -> Unit,
 ) {
     /** True when the message was understood and handed on. */
@@ -69,6 +71,9 @@ class Bridge(
             "copyText" -> a.text(0).let { text -> session { copyText(text) } }
             "openUrl" -> a.text(0).let { url -> session { openUrl(url) } }
             "exitApp" -> session { exitApp() }
+            "turnOnInk" -> a.text(0).let { language -> { ink { turnOn(language) } } }
+            "turnOffInk" -> { { ink { turnOff() } } }
+            "recognizeInk" -> (a.text(0) to a.text(1)).let { (ref, request) -> { ink { recognize(ref, request) } } }
             "preparePage" -> (a.text(0) to a.text(1)).let { (ref, html) -> { preparePage(ref, html) } }
             else -> null
         }

@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity(), Session.Effects {
     private lateinit var assets: WebViewAssetLoader
     private lateinit var session: Session
     private lateinit var prefs: PrefsSettings
-    private val bridge = Bridge(::onSession) { ref, html ->
+    private lateinit var ink: InkController
+    private val bridge = Bridge(::onSession, { call -> sessionHandler.post { ink.call() } }) { ref, html ->
         // Building the page can take a while for a large file: not on the main thread.
         sessionHandler.post { showPage(ref, html) }
     }
@@ -107,6 +108,14 @@ class MainActivity : ComponentActivity(), Session.Effects {
             effects = this,
             settings = prefs,
             pause = { ms -> Thread.sleep(ms) },
+        )
+
+        ink = InkController(
+            start = { MlKitInkEngine.start(applicationContext) { sessionHandler.post(it) } },
+            getLanguage = { prefs.inkLanguage },
+            setLanguage = { prefs.inkLanguage = it },
+            scheduler = HandlerScheduler(sessionHandler),
+            emit = ::emit,
         )
 
         assets = WebViewAssetLoader.Builder()
@@ -440,6 +449,10 @@ private class PrefsSettings(private val prefs: SharedPreferences, private val on
     override var sort: String
         get() = prefs.getString("sort", "latest") ?: "latest"
         set(value) = prefs.edit { putString("sort", value) }
+
+    override var inkLanguage: String?
+        get() = prefs.getString("inkLanguage", null)
+        set(value) = prefs.edit { putString("inkLanguage", value) }
 
     private companion object {
         const val VIEW_MODE = "viewMode"

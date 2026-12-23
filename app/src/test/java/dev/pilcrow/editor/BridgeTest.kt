@@ -20,6 +20,7 @@ class BridgeTest {
         override var textSize = 17
         override var serif = false
         override var sort = "latest"
+        override var inkLanguage: String? = null
     }
     private val fx = object : Session.Effects {
         val urls = ArrayList<String>()
@@ -35,7 +36,12 @@ class BridgeTest {
     }
     private var posted = 0
     private val pages = ArrayList<Pair<String, String>>()
-    private val bridge = Bridge(post = { call -> posted++; session.call() }, preparePage = { ref, html -> pages += ref to html })
+    private val inkCalls = ArrayList<String>()
+    private val ink = InkController(
+        start = { inkCalls += "start"; null }, getLanguage = { settings.inkLanguage }, setLanguage = { settings.inkLanguage = it },
+        scheduler = FakeScheduler(), emit = { emitted += it },
+    )
+    private val bridge = Bridge(post = { call -> posted++; session.call() }, ink = { call -> ink.call() }, preparePage = { ref, html -> pages += ref to html })
 
     private fun message(call: String, vararg args: Any?) = JSONObject().put("call", call).put("args", JSONArray(args.toList())).toString()
 
@@ -59,6 +65,16 @@ class BridgeTest {
         assertEquals(0, posted)
     }
 
+    @Test fun `calls about handwriting go to its controller, not the session`() {
+        assertTrue(bridge.receive(message("recognizeInk", "r1", "[]")))
+        assertEquals("off", emitted.last().getString("error"))
+        assertTrue(inkCalls.isEmpty())
+        assertTrue(bridge.receive(message("turnOnInk", "en-US")))
+        assertEquals(listOf("start"), inkCalls)
+        assertTrue(bridge.receive(message("turnOffInk")))
+        assertEquals(0, posted)
+    }
+
     @Test fun `anything malformed is refused and nothing runs`() {
         assertFalse(bridge.receive("not json"))
         assertFalse(bridge.receive("[]"))
@@ -72,6 +88,9 @@ class BridgeTest {
         assertFalse(bridge.receive(message("openRecent", 42)))
         assertFalse(bridge.receive(message("setLineNumbers", "yes")))
         assertFalse(bridge.receive(message("preparePage", "p1")))
+        assertFalse(bridge.receive(message("turnOnInk")))
+        assertFalse(bridge.receive(message("turnOnInk", 1)))
+        assertFalse(bridge.receive(message("recognizeInk", "r1")))
         assertFalse(bridge.receive(message("setPosition", "t1", "12", "0")))
         assertFalse(bridge.receive(message("setPosition", "t1", 12)))
         assertFalse(bridge.receive(message("setPosition", "t1", 1.5, 0)))

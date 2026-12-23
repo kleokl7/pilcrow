@@ -24,6 +24,7 @@ class SessionTest {
         override var textSize = 17
         override var serif = false
         override var sort = "latest"
+        override var inkLanguage: String? = null
     }
     private val drafts: DraftStore by lazy { DraftStore(tmp.newFolder("drafts")) { clock.now + 50_000 } }
     private val recents: RecentsStore by lazy { RecentsStore(File(tmp.root, "recents.json")) }
@@ -569,7 +570,7 @@ class SessionTest {
     @Test fun `event json uses the field names of the bridge contract`() {
         openNote()
         assertEquals(setOf("type", "token", "name", "kind", "place", "text", "readOnly", "notice", "draftOfferAt", "cursor", "top"), last("document").fieldNames())
-        assertEquals(setOf("type", "viewMode", "lineNumbers", "theme", "textSize", "serif", "sort"), last("settings").fieldNames())
+        assertEquals(setOf("type", "viewMode", "lineNumbers", "theme", "textSize", "serif", "sort", "inkLanguage"), last("settings").fieldNames())
         assertEquals(setOf("type", "state"), last("saveState").fieldNames())
         session.closeDocument()
         assertEquals(setOf("type", "recents"), last("home").fieldNames())
