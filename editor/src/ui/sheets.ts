@@ -119,12 +119,13 @@ export function languageSheet(current: string | null, on: { start(language: stri
     start.textContent = current ? "Download this language" : "Download and continue";
     // The language that is here already needs no download.
     start.disabled = select.value === current;
+    if (!current) second.textContent = "Not now";
     select.disabled = false;
   };
   select.addEventListener("change", idle);
   idle();
   const small = (text: string) => h("p", { class: "pc-question-more" }, text);
-  const download = "is downloaded once, about 20 MB. After that this works without a connection.";
+  const download = "is downloaded once, about 20 MB. After that this works without a connection.";
   return {
     el: h("div", { class: "pc-question pc-language" },
       h("h2", {}, current ? "Handwriting language" : "Turn handwriting into text"),
@@ -139,6 +140,8 @@ export function languageSheet(current: string | null, on: { start(language: stri
     busy() {
       alert.textContent = "";
       start.textContent = "Downloading…";
+      // The download goes on without the sheet.
+      if (!current) second.textContent = "Close";
       start.disabled = select.disabled = true;
     },
     failed(message) {
