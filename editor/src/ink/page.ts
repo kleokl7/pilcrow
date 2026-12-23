@@ -1,4 +1,5 @@
 import { h } from "../ui/dom";
+import { MEMORY, type Report, ahead } from "./ahead";
 import { EVEN, type Drawing, type Point, type Stroke, encodeStroke } from "./format";
 import { bounds, hits, runs, simplify, strokeWidth } from "./shape";
 
@@ -43,6 +44,10 @@ const ERASER = 9;
 const EDGE = 14;
 /** Points closer together than this say nothing new. */
 const NEAR = 0.6;
+/** How far ahead of the pen the line is drawn. */
+const AHEAD_MS = 16;
+/** A pen that reports nothing for this long is resting, and the line goes back to it. */
+const STILL_MS = 50;
 
 /** pointerdown and pointermove report these in `buttons` for the eraser end of a pen and for the button on its side. */
 const ERASER_BUTTONS = 32 | 2;
@@ -84,7 +89,8 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
 
   const paper = h("canvas", { class: "pc-write-canvas" });
   const wet = h("canvas", { class: "pc-write-canvas" });
-  const sheet = h("div", { class: "pc-write-sheet", role: "img", "aria-label": "Writing area" }, paper, wet);
+  const tip = h("canvas", { class: "pc-write-canvas pc-write-tip" });
+  const sheet = h("div", { class: "pc-write-sheet", role: "img", "aria-label": "Writing area" }, paper, wet, tip);
   const textButton = (label: string, cls: string, run: () => void) => {
     const button = h("button", { type: "button", class: cls }, label);
     button.addEventListener("click", run);
@@ -131,7 +137,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     ratio = window.devicePixelRatio || 1;
     const style = getComputedStyle(el);
     colours = { ink: style.color, rule: style.getPropertyValue("--rule").trim() || "#ddd", beside: style.getPropertyValue("--surface").trim() || "#eee" };
-    for (const canvas of [paper, wet]) {
+    for (const canvas of [paper, wet, tip]) {
       canvas.width = Math.round(box.width * ratio);
       canvas.height = Math.round(box.height * ratio);
     }
@@ -201,6 +207,29 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     }
   };
 
+  let still: ReturnType<typeof setTimeout> | undefined;
+  /** Draws the line on to where the pen is by the time this is seen. It is only a guess, so it has a canvas of its own. */
+  const paintTip = () => {
+    clearTimeout(still);
+    const context = surface(tip, true);
+    if (!context || !line) return;
+    const { x, y } = ahead(line.trail, AHEAD_MS);
+    const last = line.trail[line.trail.length - 1];
+    if (Math.hypot(x - last.x, y - last.y) < NEAR) return;
+    const end = line.points.slice(-2);
+    for (const { level, d } of runs([...end, { x: Math.max(0, Math.min(width, x)), y: Math.max(0, y), p: end[end.length - 1].p }])) {
+      context.lineWidth = strokeWidth(level);
+      context.stroke(new Path2D(d));
+    }
+    still = setTimeout(() => surface(tip, true), STILL_MS);
+  };
+  /** The line under way is over, one way or the other. */
+  const wipe = () => {
+    clearTimeout(still);
+    surface(wet, true);
+    surface(tip, true);
+  };
+
   // ---- Changes ----
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -253,6 +282,8 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   }
   interface Line extends Held {
     points: Point[];
+    /** The last reports as they came, to tell where the pen is going. */
+    trail: Report[];
   }
   interface Rub extends Held {
     changes: Change[];
@@ -279,6 +310,9 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   const add = (event: PointerEvent) => {
     if (!line) return;
     const { x, y } = spot(event);
+    const { trail } = line;
+    trail.push({ x, y, pressure: line.pen ? event.pressure : 1, t: event.timeStamp });
+    while (event.timeStamp - trail[0].t > MEMORY) trail.shift();
     const last = line.points[line.points.length - 1];
     // Not every pen reports a pressure, and a finger's says nothing about the line it wants.
     const pressed = line.pen && event.pressure > 0 ? event.pressure * 255 : last?.p ?? EVEN;
@@ -298,7 +332,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     if (!line) return;
     const { points, pen } = line;
     line = null;
-    surface(wet, true);
+    wipe();
     const stroke = simplify(points.map(({ x, y, p }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, p })));
     const change = { at: strokes.length, stroke, added: true };
     apply(change, true);
@@ -315,7 +349,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   const drop = () => {
     if (rub) takeBack(rub.changes);
     line = rub = null;
-    surface(wet, true);
+    wipe();
     paint();
   };
 
@@ -424,7 +458,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
       erase(event);
       return;
     }
-    line = { ...now, points: [] };
+    line = { ...now, points: [], trail: [] };
     add(event);
     paintWet(0);
   });
@@ -442,6 +476,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     const events = event.getCoalescedEvents?.() ?? [];
     for (const each of events.length ? events : [event]) add(each);
     if (line.points.length > from) paintWet(from);
+    paintTip();
   });
 
   sheet.addEventListener("pointerup", (event) => {
@@ -501,6 +536,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     destroy() {
       if (timer !== null) clearTimeout(timer);
       timer = null;
+      clearTimeout(still);
       cancelAnimationFrame(glide);
       watcher?.disconnect();
       window.removeEventListener("resize", measure);

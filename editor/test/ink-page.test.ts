@@ -396,3 +396,64 @@ test("a page that was open before the note was full stops taking strokes", () =>
   expect(log.filter(([name]) => name === "full").length).toBe(1);
   expect(result().strokes.length).toBe(1);
 });
+
+describe("the line runs a little ahead of the pen", () => {
+  /** What stands on the canvas for the guess: the ends of its lines, in units of the page. */
+  let shown: { x: number; y: number }[];
+  const real = HTMLCanvasElement.prototype.getContext;
+  beforeEach(() => {
+    shown = [];
+    vi.stubGlobal("Path2D", class { constructor(readonly d = "") {} });
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+      const tip = this.classList.contains("pc-write-tip");
+      return new Proxy({} as Record<string, unknown>, {
+        get: (_, name) => (path?: { d: string }) => {
+          if (!tip) return;
+          if (name === "clearRect") shown = [];
+          const [x, y] = name === "stroke" ? path!.d.match(/-?[\d.]+ -?[\d.]+$/)![0].split(" ").map(Number) : [];
+          if (name === "stroke") shown.push({ x, y });
+        },
+        set: () => true,
+      });
+    } as unknown as typeof real;
+  });
+  afterEach(() => {
+    HTMLCanvasElement.prototype.getContext = real;
+    vi.unstubAllGlobals();
+  });
+  /** A pen that goes to the right by 0.5 a millisecond, reported every 8 ms. */
+  function write(sheet: HTMLElement, until = 80) {
+    const fire = (name: string, t: number, pressure = 0.5) => {
+      const event = new PointerEvent(name, { bubbles: true, pointerId: 9, pointerType: "pen", clientX: 10 + t / 2, clientY: 100, buttons: 1, pressure });
+      Object.defineProperty(event, "timeStamp", { value: 1000 + t });
+      sheet.dispatchEvent(event);
+    };
+    fire("pointerdown", 0);
+    for (let t = 8; t <= until; t += 8) fire("pointermove", t);
+    return { up: () => fire("pointerup", until, 0) };
+  }
+
+  test("while it moves", () => {
+    write(open());
+    expect(shown.length).toBe(1);
+    expect(shown[0].x).toBeGreaterThan(50 + 6);
+    expect(shown[0].x).toBeLessThan(50 + 9);
+  });
+
+  test("and not once it is lifted, and the note never gets what was only a guess", () => {
+    write(open()).up();
+    expect(shown).toEqual([]);
+    expect(ends(result())).toEqual([[10, 36, 50, 36]]);
+  });
+
+  test("and not when it stays where it is and has nothing more to report", () => {
+    write(open());
+    vi.advanceTimersByTime(100);
+    expect(shown).toEqual([]);
+  });
+
+  test("and not past the edge of the page", () => {
+    write(open(), 740);
+    for (const { x } of shown) expect(x).toBeLessThanOrEqual(384);
+  });
+});
