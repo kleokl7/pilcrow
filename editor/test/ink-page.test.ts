@@ -360,6 +360,21 @@ test("the eraser takes one stroke, or the whole page as one step", () => {
   expect(result()).toEqual(existing);
 });
 
+test("clearing the page takes the line under way too, and undo brings back all of it", () => {
+  const sheet = open(existing);
+  const p = pointer(sheet, "touch", 1);
+  p.down(10, 300);
+  p.move(60, 300);
+  button("Eraser").click();
+  button("Whole page").click();
+  p.up(60, 300);
+  page.flush();
+  expect(log[log.length - 1][1]).toBeNull();
+  button("Undo").click();
+  page.flush();
+  expect(ends(log[log.length - 1][1]!)).toEqual([...ends(existing), [10, 300, 60, 300]]);
+});
+
 test("an empty page cannot be cleared", () => {
   open();
   button("Eraser").click();
