@@ -95,9 +95,11 @@ Writing by hand needs nothing from Google. Turning it into text does: Pilcrow us
 - Your handwriting is read on the phone. The handwriting and the text are not sent to Google.
 - ML Kit sends Google usage statistics: the phone model and Android version, the app's name and
   version, an ID for this installation, the language, and speed, sizes and errors of the reading.
-  Google documents no switch for these statistics alone.
-- Until you agree, ML Kit is not started. **Handwriting language → Turn off** in the note's More menu
-  deletes the language. Statistics collected until then may still be sent.
+- You can turn it off again: **Handwriting language → Turn off** in the note's More menu. That deletes
+  the language. Statistics collected until then may still be sent.
+
+Until you agree, ML Kit is not started. Google documents no switch for the statistics alone, which is
+why the whole feature is off by default.
 
 The handwriting is stored in the file as a code block named `handwriting`, with the strokes in a compact
 form. Only Pilcrow draws it. Other Markdown apps show a block of letters and digits, and leave the
@@ -127,7 +129,7 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 480 automated
+Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 503 automated
 tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.
