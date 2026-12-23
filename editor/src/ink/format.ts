@@ -61,7 +61,16 @@ function toBytes(text: string): number[] | null {
   return out;
 }
 
+/** A finished stroke never changes, so its text is made once: the whole drawing is written out after every stroke. */
+const written = new WeakMap<Stroke, string>();
+
 export function encodeStroke(stroke: Stroke): string {
+  let text = written.get(stroke);
+  if (text === undefined) written.set(stroke, (text = encode(stroke)));
+  return text;
+}
+
+function encode(stroke: Stroke): string {
   const bytes: number[] = [];
   const int = (value: number) => {
     let n = value < 0 ? -value * 2 - 1 : value * 2;
