@@ -59,6 +59,13 @@ You don’t need to import your notes, move them to a special folder or create a
   strikethrough, undo and redo. While you only read, the note has the whole screen. With a
   keyboard connected, Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+K and Ctrl+F work too, and Tab moves a
   list item in.
+- **Write by hand, inside the note.** The pen on the formatting bar opens a page to write on with a
+  pen or a finger, with an eraser, undo and redo. Two fingers scroll it, and so does one finger once
+  you write with a pen. Done puts the drawing in the note, between your paragraphs. Tap it to edit or
+  delete it. It is saved with the note, stroke by stroke, and covered by drafts like typed text.
+- **Turn handwriting into text, if you want that.** It is off until you agree to it the first time.
+  The text goes under the drawing, and the drawing stays. See
+  [Handwriting and Google's ML Kit](#handwriting-and-googles-ml-kit).
 - **Opens a note where you left it,** at the same line and with the cursor in the same place.
 - **Line numbers, if you want them.** Turn them on in the More menu. They sit in the left margin
   in both views and count lines the way the file does.
@@ -73,9 +80,28 @@ You don’t need to import your notes, move them to a special folder or create a
   If you keep your version, the other one stays under Recent drafts for a week.
   When you come back to a note that changed elsewhere and you have nothing unsaved, Pilcrow
   loads the new version and tells you.
-- **No account, no analytics, no ads.** Your storage provider does the syncing, as it
-  already does. The app's own screens load nothing from the internet. Only an HTML page you
-  open may, as it would in a browser: its styles, scripts and pictures.
+- **No account, no ads, and no analytics unless you turn handwriting into text.** Your storage
+  provider does the syncing, as it already does. The app's own screens load nothing from the
+  internet. An HTML page you open may, as it would in a browser: its styles, scripts and pictures.
+  The one part that reports anything is Google's ML Kit, which is off until you agree to it.
+
+### Handwriting and Google's ML Kit
+
+Writing by hand needs nothing from Google. Turning it into text does: Pilcrow uses Google's
+[ML Kit](https://developers.google.com/ml-kit/vision/digital-ink-recognition) for it. The first time you tap
+**Turn into text**, Pilcrow says what follows and asks:
+
+- A language is downloaded from Google once, about 20 MB. After that it works without a connection.
+- Your handwriting is read on the phone. The handwriting and the text are not sent to Google.
+- ML Kit sends Google usage statistics: the phone model and Android version, the app's name and
+  version, an ID for this installation, the language, and speed, sizes and errors of the reading.
+  Google documents no switch for these statistics alone.
+- Until you agree, ML Kit is not started. **Handwriting language → Turn off** in the note's More menu
+  deletes the language. Statistics collected until then may still be sent.
+
+The handwriting is stored in the file as a code block named `handwriting`, with the strokes in a compact
+form. Only Pilcrow draws it. Other Markdown apps show a block of letters and digits, and leave the
+drawing whole as long as nobody edits that block.
 
 ### HTML pages and safety
 
@@ -101,7 +127,7 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 355 automated
+Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 480 automated
 tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.
@@ -115,6 +141,10 @@ Known limits in this version:
 - Files over 5 MB, and files that are not UTF-8, open read-only. Files over 16 MB do not open.
 - Tables and properties are shown formatted and are edited as text when you tap them.
 - Images in Markdown notes are not shown.
+- Handwriting has not been tried with a pen on a real phone yet, so how closely the line follows the
+  pen is not known.
+- "Find in note" does not look inside handwriting. Turn it into text to find it.
+- Turning handwriting into text needs a phone with an ARM processor, which is nearly every phone.
 - CSV previews show up to 1,000 data rows and 200 columns. Source includes the whole file.
 - Android can give the same file two different addresses. If it appears twice, use
   Remove from recents on the extra entry. This leaves the file and drafts alone.
