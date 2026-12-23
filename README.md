@@ -129,8 +129,9 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 535 automated
-tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files.
+Pilcrow is at **0.5.0**. The editor, file handling and page sandbox have 536 automated
+tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files, a draft included.
+Handwriting was tried with the pen of a Galaxy S22 Ultra: the line follows it by about 12 milliseconds.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.
 See the [changelog](CHANGELOG.md).
@@ -143,8 +144,8 @@ Known limits in this version:
 - Files over 5 MB, and files that are not UTF-8, open read-only. Files over 16 MB do not open.
 - Tables and properties are shown formatted and are edited as text when you tap them.
 - Images in Markdown notes are not shown.
-- Handwriting has not been tried with a pen on a real phone yet, so how closely the line follows the
-  pen is not known.
+- Handwriting has been tried with a pen on one phone model only. How closely the line follows the pen
+  may differ on others.
 - "Find in note" does not look inside handwriting. Turn it into text to find it.
 - Turning handwriting into text needs a phone with an ARM processor, which is nearly every phone.
 - CSV previews show up to 1,000 data rows and 200 columns. Source includes the whole file.
@@ -155,7 +156,7 @@ Known limits in this version:
 
 ## Install
 
-Pilcrow needs Android 10 or newer. Download `pilcrow-0.4.0.apk` from the
+Pilcrow needs Android 10 or newer. Download `pilcrow-0.5.0.apk` from the
 [latest release](https://github.com/kleokl7/pilcrow/releases/latest) and open it on your phone.
 Android may ask for permission to install from that source. Once installed, open Pilcrow
 and [choose a note from Google Drive](#open-a-note-from-google-drive) or your phone.
