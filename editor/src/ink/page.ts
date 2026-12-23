@@ -39,6 +39,8 @@ const PINCH_MS = 220;
 /** Distance between the ruled lines, and from the top to the first. */
 export const RULE = 40;
 const ERASER = 9;
+/** A line that begins this far beside the page still belongs to it. */
+const EDGE = 14;
 /** Points closer together than this say nothing new. */
 const NEAR = 0.6;
 
@@ -118,7 +120,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   let margin = 0;
   let scroll = 0;
   let ratio = 1;
-  let colours = { ink: "#000", rule: "#ddd" };
+  let colours = { ink: "#000", rule: "#ddd", beside: "#eee" };
   const inked = new WeakMap<Stroke, Inked>();
 
   const measure = () => {
@@ -128,7 +130,7 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     margin = (box.width - width * scale) / 2;
     ratio = window.devicePixelRatio || 1;
     const style = getComputedStyle(el);
-    colours = { ink: style.color, rule: style.getPropertyValue("--rule").trim() || "#ddd" };
+    colours = { ink: style.color, rule: style.getPropertyValue("--rule").trim() || "#ddd", beside: style.getPropertyValue("--surface").trim() || "#eee" };
     for (const canvas of [paper, wet]) {
       canvas.width = Math.round(box.width * ratio);
       canvas.height = Math.round(box.height * ratio);
@@ -169,12 +171,19 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   const paint = () => {
     const context = surface(paper, true);
     if (!context) return;
+    const height = box.height / scale;
+    if (margin > 0.5) {
+      const side = margin / scale;
+      context.fillStyle = colours.beside;
+      context.fillRect(-side, scroll, side, height);
+      context.fillRect(width, scroll, side, height);
+    }
     context.strokeStyle = colours.rule;
     context.lineWidth = 1 / scale;
     context.beginPath();
-    for (let y = Math.max(1, Math.floor(scroll / RULE)) * RULE; y < scroll + box.height / scale; y += RULE) {
-      context.moveTo(-margin / scale, y);
-      context.lineTo(width + margin / scale, y);
+    for (let y = Math.max(1, Math.floor(scroll / RULE)) * RULE; y < scroll + height; y += RULE) {
+      context.moveTo(0, y);
+      context.lineTo(width, y);
     }
     context.stroke();
     context.strokeStyle = colours.ink;
@@ -235,14 +244,17 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
 
   // ---- Pointers ----
 
-  interface Line {
+  /** A pointer that writes or erases, and where on the screen it was last. */
+  interface Held {
     pointer: number;
     pen: boolean;
     began: number;
+    screenY: number;
+  }
+  interface Line extends Held {
     points: Point[];
   }
-  interface Rub {
-    pointer: number;
+  interface Rub extends Held {
     changes: Change[];
     x: number;
     y: number;
@@ -256,8 +268,8 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   let speed = 0;
   let lastMove = 0;
   let glide = 0;
-  /** Strokes made by a finger, with the time they ended, for as long as they may turn out to be the hand's. */
-  let marks: { stroke: Stroke; ended: number }[] = [];
+  /** What a finger did, with the time it ended, for as long as it may turn out to have been the hand. */
+  let marks: { changes: Change[]; ended: number }[] = [];
 
   const spot = (event: PointerEvent): { x: number; y: number } => ({
     x: Math.max(0, Math.min(width, (event.clientX - box.left - margin) / scale)),
@@ -278,8 +290,10 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   /** Ends the line under way and keeps it. */
   function finish() {
     if (rub) {
-      if (rub.changes.length) did(rub.changes);
+      const { changes, pen } = rub;
       rub = null;
+      if (changes.length) did(changes);
+      if (changes.length && !pen) marks.push({ changes, ended: Date.now() });
     }
     if (!line) return;
     const { points, pen } = line;
@@ -288,26 +302,32 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     const stroke = simplify(points.map(({ x, y, p }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, p })));
     const change = { at: strokes.length, stroke, added: true };
     apply(change, true);
-    did([change]);
-    if (!pen) marks.push({ stroke, ended: Date.now() });
+    const changes = [change];
+    did(changes);
+    if (!pen) marks.push({ changes, ended: Date.now() });
     const context = surface(paper, false);
     if (context) paintStroke(context, stroke);
   }
+  const takeBack = (changes: Change[]) => {
+    for (const change of [...changes].reverse()) apply(change, false);
+  };
+  /** Ends what is under way as if it had never begun. */
   const drop = () => {
-    line = null;
+    if (rub) takeBack(rub.changes);
+    line = rub = null;
     surface(wet, true);
+    paint();
   };
 
   /** The pen is here: what the hand left behind on its way goes, without a trace in the history. */
   const penArrives = () => {
     penSeen = true;
-    if (line) drop();
     const since = Date.now() - PALM_MS;
-    for (const { stroke, ended } of marks.reverse()) {
-      const last = past[past.length - 1]?.[0];
-      if (ended < since || last?.stroke !== stroke) break;
+    drop();
+    for (const { changes, ended } of marks.reverse()) {
+      if (ended < since || past[past.length - 1] !== changes) break;
       past.pop();
-      apply(last, false);
+      takeBack(changes);
       changed();
     }
     marks = [];
@@ -377,27 +397,34 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
     } catch {
       // The pointer is gone already. Its events still come here for as long as it is over the sheet.
     }
+    const held: Held | null = line ?? rub;
+    const rubs = erasing || (pen && (event.buttons & ERASER_BUTTONS) > 0);
+    const x = (event.clientX - box.left - margin) / scale;
+    const beside = !rubs && (x < -EDGE || x > width + EDGE);
+    const scrolls = event.pointerType === "touch" && (penSeen || fingers.size > 0);
+    const full = !held && !rubs && !beside && !scrolls && !opts.room(size);
+    if (full) opts.onFull();
     if (event.pointerType === "touch") {
-      const both = line && !line.pen && Date.now() - line.began < PINCH_MS;
+      const both = held && !held.pen && Date.now() - held.began < PINCH_MS;
       if (both) {
-        fingers.set(line!.pointer, event.clientY);
+        fingers.set(held.pointer, held.screenY);
         drop();
       }
-      if (penSeen || both || fingers.size) {
+      if (scrolls || both || (!held && (beside || full))) {
         if (!fingers.size || both) speed = 0;
         lastMove = Date.now();
         fingers.set(event.pointerId, event.clientY);
         return;
       }
     }
-    if (line || rub) return;
-    if (erasing || (pen && event.buttons & ERASER_BUTTONS)) {
-      rub = { pointer: event.pointerId, changes: [], ...spot(event) };
+    if (held || beside || full) return;
+    const now: Held = { pointer: event.pointerId, pen, began: Date.now(), screenY: event.clientY };
+    if (rubs) {
+      rub = { ...now, changes: [], ...spot(event) };
       erase(event);
       return;
     }
-    if (!opts.room(size)) return opts.onFull();
-    line = { pointer: event.pointerId, pen, began: Date.now(), points: [] };
+    line = { ...now, points: [] };
     add(event);
     paintWet(0);
   });
@@ -405,8 +432,11 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   sheet.addEventListener("pointermove", (event) => {
     if (event.pointerType === "pen") lastPen = Date.now();
     if (fingers.has(event.pointerId)) return pan(event);
-    if (rub?.pointer === event.pointerId) return erase(event);
-    if (line?.pointer !== event.pointerId) return;
+    const held: Held | null = line ?? rub;
+    if (held?.pointer !== event.pointerId) return;
+    held.screenY = event.clientY;
+    if (rub) return erase(event);
+    if (!line) return;
     const from = line.points.length;
     // A pen reports faster than the screen draws; the points in between make the line smooth.
     const events = event.getCoalescedEvents?.() ?? [];
@@ -424,8 +454,10 @@ export function createWritingPage(opts: WritingPageOptions): WritingPage {
   sheet.addEventListener("pointercancel", (event) => {
     fingers.delete(event.pointerId);
     // Android takes a touch back when it was the palm, or a swipe that belongs to the system.
-    if (line?.pointer === event.pointerId && !line.pen) drop();
-    else if (rub?.pointer === event.pointerId || line?.pointer === event.pointerId) finish();
+    const held: Held | null = line ?? rub;
+    if (held?.pointer !== event.pointerId) return;
+    if (held.pen) finish();
+    else drop();
   });
   // Older WebViews scroll or select on a touch that only the pointer events were told to leave alone.
   sheet.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });

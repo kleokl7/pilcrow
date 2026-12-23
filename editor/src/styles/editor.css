@@ -157,7 +157,8 @@ span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; backgr
 /* The outline takes the room of the margin beside it: the ink stays where it is. */
 .pc-ink-on .pc-ink-face { margin: 0 -7px; }
 .pc-ink-strange { margin: 4px 18px 4px 34px !important; padding: 12px 14px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font: 15px/1.4 var(--ui); }
-.pc-ink-actions { display: flex; margin: 4px 8px 0; border-top: 1px solid var(--rule); font-family: var(--ui); }
+/* They stay in sight under a drawing that is taller than the screen. */
+.pc-ink-actions { position: sticky; bottom: 0; z-index: 1; display: flex; margin: 4px 1px 0; padding: 0 7px; border-top: 1px solid var(--rule); border-radius: 0 0 11px 11px; background: var(--key); font-family: var(--ui); }
 .pc-ink-actions button { flex: 1 1 auto; min-height: 48px; padding: 0 8px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--primary); }
 .pc-ink-actions button:last-child { color: var(--ink-2); }
 .pc-ink-actions button:active { background: var(--surface); }

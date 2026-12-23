@@ -102,6 +102,107 @@ test("a second finger does not throw away a line that is under way", () => {
   expect(ends(result())).toEqual([[10, 10, 100, 10]]);
 });
 
+test("two fingers at different heights scroll without a jump", () => {
+  const sheet = open({ width: 384, strokes: [[{ x: 10, y: 2000, p: 128 }]] });
+  const [a, b] = [pointer(sheet, "touch", 1), pointer(sheet, "touch", 2)];
+  a.down(100, 600);
+  b.down(200, 200);
+  a.move(100, 590);
+  b.move(200, 190);
+  // Both came 10 up, so the page did too: a dot at the top of the screen is 10 down the page.
+  vi.advanceTimersByTime(200);
+  a.up(100, 590);
+  b.up(200, 190);
+  vi.advanceTimersByTime(3000);
+  draw(sheet, "pen", [50, 0]);
+  const last = result().strokes.pop()!;
+  expect(last[0].y).toBeGreaterThan(9);
+  expect(last[0].y).toBeLessThan(40);
+});
+
+test("with the eraser too, two fingers scroll and take nothing away", () => {
+  const long: Drawing = { width: 384, strokes: Array.from({ length: 40 }, (_, i) => [{ x: 10, y: i * 50, p: 128 }, { x: 370, y: i * 50, p: 128 }]) };
+  const sheet = open(long);
+  button("Eraser").click();
+  const [a, b] = [pointer(sheet, "touch", 1), pointer(sheet, "touch", 2)];
+  a.down(100, 600);
+  a.move(100, 598);
+  b.down(200, 600);
+  for (let y = 590; y > 100; y -= 20) {
+    a.move(100, y);
+    b.move(200, y);
+  }
+  a.up(100, 100);
+  b.up(200, 100);
+  expect((button("Undo") as HTMLButtonElement).disabled).toBe(true);
+  button("Pen").click();
+  draw(sheet, "pen", [50, 10]);
+  const { strokes } = result();
+  expect(strokes.slice(0, 40)).toEqual(long.strokes);
+  expect(strokes[40][0].y).toBeGreaterThan(300);
+});
+
+test("with the eraser, what the resting hand took comes back when the pen arrives, and the pen erases", () => {
+  const sheet = open(existing);
+  button("Eraser").click();
+  const hand = pointer(sheet, "touch", 1);
+  hand.down(80, 100);
+  draw(sheet, "pen", [30, 10], [30, 40]);
+  hand.up(80, 100);
+  expect(result().strokes).toEqual([existing.strokes[1]]);
+});
+
+test("a hand that touched and left just before the pen erases nothing either", () => {
+  const sheet = open(existing);
+  button("Eraser").click();
+  draw(sheet, "touch", [80, 100]);
+  draw(sheet, "pen", [30, 10], [30, 40]);
+  expect(result().strokes).toEqual([existing.strokes[1]]);
+});
+
+test("a finger's erasing that Android takes back is undone", () => {
+  const sheet = open(existing);
+  button("Eraser").click();
+  const hand = pointer(sheet, "touch", 1);
+  hand.down(80, 100);
+  hand.cancel();
+  expect((button("Undo") as HTMLButtonElement).disabled).toBe(true);
+  expect(result().strokes).toEqual(existing.strokes);
+});
+
+test("a pen's line that is cut short is kept", () => {
+  const sheet = open();
+  const pen = pointer(sheet, "pen", 9);
+  pen.down(10, 20);
+  pen.move(60, 20);
+  pen.cancel();
+  expect(ends(result())).toEqual([[10, 20, 60, 20]]);
+});
+
+test("each sign of a resting hand is enough by itself", () => {
+  // Down while the pen writes.
+  let sheet = open(existing);
+  const pen = pointer(sheet, "pen", 9);
+  pen.down(10, 200);
+  vi.advanceTimersByTime(5000);
+  const hand = pointer(sheet, "touch", 1);
+  hand.down(300, 600);
+  hand.move(300, 300);
+  pen.move(20, 200);
+  pen.up(20, 200);
+  expect(ends(result()).pop()).toEqual([10, 200, 20, 200]);
+  page.destroy();
+  // Down between two strokes of the pen.
+  sheet = open({ width: 384, strokes: [[{ x: 10, y: 2000, p: 128 }]] });
+  draw(sheet, "pen", [10, 200], [20, 200]);
+  const late = pointer(sheet, "touch", 1);
+  late.down(300, 600);
+  late.move(300, 300);
+  late.up(300, 300);
+  draw(sheet, "pen", [30, 200], [40, 200]);
+  expect(ends(result()).pop()).toEqual([30, 200, 40, 200]);
+});
+
 test("once a pen is used, a finger scrolls", () => {
   const sheet = open({ width: 384, strokes: [[{ x: 1, y: 1500, p: 128 }]] });
   draw(sheet, "pen", [10, 10], [20, 10]);
@@ -249,10 +350,22 @@ test("a page wider than the screen is scaled to fit, and keeps its width", () =>
   expect(ends(d)[1]).toEqual([384, 200, 384, 200]);
 });
 
-test("a page narrower than the screen stands in the middle, and strokes stay on it", () => {
+test("a page narrower than the screen stands in the middle, and only what begins on it is written", () => {
   const sheet = open(null, { width: 800, height: 700 });
   draw(sheet, "touch", [208 + 10, 10], [799, 10]);
-  expect(ends(result())).toEqual([[10, 10, 384, 10]]);
+  // Words beside the page would all end up as one mark on its edge.
+  draw(sheet, "touch", [60, 100], [180, 120]);
+  draw(sheet, "pen", [650, 100], [780, 120]);
+  // A line that begins a hair beside the edge is meant for the page.
+  draw(sheet, "pen", [204, 200], [260, 200]);
+  expect(ends(result())).toEqual([[0, 200, 52, 200]]);
+});
+
+test("beside the page a finger scrolls", () => {
+  const sheet = open({ width: 384, strokes: [[{ x: 10, y: 2000, p: 128 }]] }, { width: 800, height: 700 });
+  draw(sheet, "touch", [60, 600], [60, 500], [60, 400]);
+  draw(sheet, "pen", [208 + 50, 10], [208 + 90, 10]);
+  expect(result().strokes[1][0].y).toBeGreaterThan(150);
 });
 
 test("a full note takes no more strokes and says so, and keeps what is there", () => {
@@ -261,4 +374,23 @@ test("a full note takes no more strokes and says so, and keeps what is there", (
   draw(sheet, "touch", [10, 10], [20, 10]);
   expect(log).toEqual([["full", undefined]]);
   expect(result()).toEqual(existing);
+});
+
+test("a full note can still be read: a finger scrolls it", () => {
+  const long: Drawing = { width: 384, strokes: [[{ x: 10, y: 10, p: 128 }], [{ x: 10, y: 2000, p: 128 }]] };
+  const sheet = open(long);
+  room = 0;
+  draw(sheet, "touch", [100, 600], [100, 500], [100, 300]);
+  room = Infinity;
+  draw(sheet, "pen", [50, 10]);
+  expect(result().strokes[2][0].y).toBeGreaterThan(250);
+});
+
+test("a page that was open before the note was full stops taking strokes", () => {
+  const sheet = open();
+  draw(sheet, "pen", [10, 10], [20, 10]);
+  room = 0;
+  draw(sheet, "pen", [30, 10], [40, 10]);
+  expect(log.filter(([name]) => name === "full").length).toBe(1);
+  expect(result().strokes.length).toBe(1);
 });

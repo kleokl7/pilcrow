@@ -214,6 +214,27 @@ describe("in the app", () => {
       expect(text()).toBe(`${inkBlock(other)}\n\nTyped meanwhile. Hello\n\n${inkBlock(drawing)}\n\none\n\nworld`);
     });
 
+    test("leaves the cursor where the user is typing", () => {
+      const { toText, asked, send, text, view } = setup("en-US");
+      toText();
+      view().focus();
+      view().dispatch({ changes: { from: 5, insert: "!" }, selection: { anchor: 6 }, userEvent: "input.type" });
+      send({ type: "inkText", ref: asked()[0], lines: ["one"] });
+      expect(text()).toContain("\n\none\n\nworld");
+      expect(view().state.selection.main.head).toBe(6);
+    });
+
+    test("that never comes is said after half a minute, and the drawing can be tried again", () => {
+      const { toText, asked, toast } = setup("en-US");
+      toText();
+      vi.advanceTimersByTime(29_000);
+      expect(toast()).toBeUndefined();
+      vi.advanceTimersByTime(2000);
+      expect(toast()).toBe("This drawing could not be turned into text.");
+      toText();
+      expect(asked().length).toBe(2);
+    });
+
     test("does nothing when the drawing was deleted or changed", () => {
       const { toText, button, asked, send, text } = setup("en-US");
       toText();

@@ -4,7 +4,7 @@ import {
   Annotation, type ChangeSpec, EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateEffect, StateField, type Text, Transaction, type TransactionSpec,
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
-import { type Drawing, inkBlock, inkData, inkLines, parseInk } from "./format";
+import { type Drawing, INK_INFO, inkBlock, inkData, inkLines, parseInk } from "./format";
 import { inkSvg, inkView } from "./svg";
 
 /** A drawing's data, read when it is first drawn. */
@@ -45,8 +45,21 @@ const listed = new WeakMap<Text, InkRange[]>();
 /** What was found last. A drawing that did not change keeps its data, which can be long, and what was read from it. */
 let latest: InkRange[] = [];
 
+const mentions = new WeakMap<Text, boolean>();
+
+/** Whether the word of a drawing's first line is in a piece of the note. A piece that did not change is not read again. */
+function mentionsInk(text: Text): boolean {
+  let known = mentions.get(text);
+  if (known === undefined) {
+    known = text.children ? text.children.some(mentionsInk) : text.toString().includes(INK_INFO);
+    mentions.set(text, known);
+  }
+  return known;
+}
+
 /** Every drawing in the note. */
 export function inkBlocks({ doc }: EditorState): InkRange[] {
+  if (!mentionsInk(doc)) return [];
   let out = listed.get(doc);
   if (!out) {
     const lines = [...doc.iterLines()];

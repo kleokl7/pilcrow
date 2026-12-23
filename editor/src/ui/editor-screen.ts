@@ -299,7 +299,9 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
       if (!same.length) return;
       // Of two equal drawings, the one nearest to where it was.
       const now = same.reduce((best, one) => (Math.abs(one.from - range.from) < Math.abs(best.from - range.from) ? one : best));
-      view.dispatch(insertInkText(view.state, now, text));
+      const change = insertInkText(view.state, now, text);
+      // Somebody who went on typing meanwhile keeps the cursor and the place on screen.
+      view.dispatch(view.hasFocus ? { ...change, selection: undefined, effects: undefined } : change);
       editor.flush();
     },
     closeFind: () => closeFind(editor.view),
