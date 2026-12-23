@@ -1,10 +1,11 @@
 import { history, redo, undo } from "@codemirror/commands";
-import { SearchQuery, getSearchQuery, setSearchQuery } from "@codemirror/search";
+import { SearchQuery, getSearchQuery, replaceAll, setSearchQuery } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { type EditorView, runScopeHandlers } from "@codemirror/view";
 import type { Drawing } from "../src/ink/format";
 import { inkBlock, inkData } from "../src/ink/format";
 import { composeInk, inkBlocks, insertInk, insertInkText, replaceInk } from "../src/ink/block";
+import { toggleBold, toggleBullet } from "../src/editor/commands";
 import { openFind } from "../src/editor/find";
 import { type PilcrowEditor, type ViewMode, createEditor } from "../src/editor/setup";
 import { draftText } from "../src/ui/sheets";
@@ -51,6 +52,27 @@ describe("in the formatted view", () => {
   test("a block with another language, or an example inside a longer fence, stays code", () => {
     open("```js\nv1 384 AAAA\n```\n\n````\n" + BLOCK + "\n````\n\n- a\n  " + BLOCK.replaceAll("\n", "\n  "));
     expect(ink()).toBeNull();
+  });
+
+  test("a code block that is still open above a drawing does not take it", () => {
+    for (const above of ["```", "~~~", "```js\nlet a;", "````"]) {
+      const view = open(`${above}\n\n${BLOCK}\n\nthere\n\n\`\`\`js\nb\n\`\`\``);
+      expect(ink(), above).not.toBeNull();
+      expect(view.contentDOM.textContent).not.toContain("v1 384");
+      // And it stays guarded.
+      view.dispatch({ changes: { from: text().indexOf("v1 384") + 8, insert: "x" }, userEvent: "input.type" });
+      expect(text()).toContain(BLOCK);
+      editor.destroy();
+    }
+  });
+
+  test("a rule on the first line, which starts properties, does not take a drawing", () => {
+    for (const doc of [`---\n\n${BLOCK}\n\nthere`, `---\n\n${BLOCK}\n\n---\n\nthere`]) {
+      const view = open(doc, { cursor: doc.length });
+      expect(ink(), doc).not.toBeNull();
+      expect(view.contentDOM.textContent).not.toContain("v1 384");
+      editor.destroy();
+    }
   });
 
   test("a tap offers Edit, Turn into text and Delete, and a second tap ends that", () => {
@@ -158,6 +180,31 @@ describe("in the formatted view", () => {
     expect(text()).toBe("");
   });
 
+  test("in a very long note a drawing far below the screen is just as safe", () => {
+    const long = `${"A long line of a note that goes on and on.\n\n".repeat(12000)}`;
+    const view = open(`${long}${BLOCK}\n\nend`);
+    const at = text().indexOf("v1 384");
+    view.dispatch({ changes: { from: at + 8, insert: "x" }, userEvent: "input.type" });
+    openFind(view);
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "a", replace: "o" })) });
+    replaceAll(view);
+    expect(text()).toContain("o long line of o note thot goes on ond on.");
+    expect(text()).toContain(BLOCK);
+  });
+
+  test("formatting a selection with a drawing in it formats the text and passes over the drawing", () => {
+    const view = open(`one\n\n${BLOCK}\n\ntwo`);
+    const all = () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    all();
+    toggleBullet(view);
+    expect(text()).toBe(`- one\n\n${BLOCK}\n\n- two`);
+    undo(view);
+    expect(text()).toBe(`one\n\n${BLOCK}\n\ntwo`);
+    all();
+    toggleBold(view);
+    expect(text()).toBe(`**one**\n\n${BLOCK}\n\n**two**`);
+  });
+
   test("the cursor steps over a drawing and never rests against its fences", () => {
     const view = open(`Hi\n\n${BLOCK}\n\nthere`, { cursor: 3 });
     const move = (anchor: number) => view.dispatch({ selection: { anchor }, userEvent: "select" });
@@ -207,6 +254,24 @@ describe("in the source view", () => {
     expect(view.contentDOM.textContent).toContain("v1 384");
     expect(text()).toBe(`Hi\n\n${inkBlock(big)}\n`);
   });
+  test("one Backspace after the folded data chooses it, and only the next one removes it", () => {
+    const long: Drawing = { width: 384, strokes: Array.from({ length: 30 }, (_, i) => [{ x: i, y: 2, p: 128 }, { x: i, y: 90, p: 128 }]) };
+    const doc = `Hi\n\n${inkBlock(long)}\n\nthere`;
+    const view = open(doc, { mode: "source" });
+    const from = doc.indexOf("v1 384");
+    const to = doc.indexOf("\n", from);
+    view.dispatch({ selection: { anchor: to } });
+    press(view, "Backspace");
+    expect(text()).toBe(doc);
+    expect([view.state.selection.main.from, view.state.selection.main.to]).toEqual([from, to]);
+    press(view, "Backspace");
+    expect(text()).not.toContain("v1 384");
+    undo(view);
+    view.dispatch({ selection: { anchor: from } });
+    press(view, "Delete");
+    expect(text()).toBe(doc);
+  });
+
   test("going back to the formatted view draws it", () => {
     open(`Hi\n\n${BLOCK}\n`, { mode: "source" });
     expect(ink()).toBeNull();

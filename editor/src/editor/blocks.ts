@@ -1,7 +1,7 @@
 import { type EditorState, type Extension, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import { InkWidget, chosenInk, inkAt } from "../ink/block";
+import { InkWidget, chosenInk, inkBlocks, touchesInk } from "../ink/block";
 import { type MarksMode, selectionActive, selectionTouches } from "./reveal";
 
 export type Align = "left" | "center" | "right" | null;
@@ -153,21 +153,18 @@ function build(state: EditorState): DecorationSet {
   const doc = state.doc;
   const chosen = chosenInk(state);
   const out: Range<Decoration>[] = [];
+  // Handwriting is drawn wherever the cursor is: its data is nothing to read or type in.
+  for (const { from, to, ink } of inkBlocks(state)) {
+    out.push(Decoration.replace({ kind: "block", block: true, widget: new InkWidget(ink, chosen === from) }).range(from, to));
+  }
   syntaxTree(state).iterate({
     enter: (node) => {
       if (node.name === "Document") return true;
-      // Handwriting is drawn wherever the cursor is: its data is nothing to read or type in.
-      const ink = inkAt(state, node);
-      if (ink) {
-        const widget = new InkWidget(ink.ink, chosen === ink.from);
-        out.push(Decoration.replace({ kind: "block", block: true, widget }).range(ink.from, ink.to));
-        return false;
-      }
       if (node.name === "Table" || (node.name === "Frontmatter" && node.from === 0)) {
         const from = doc.lineAt(node.from).from;
         // A Frontmatter node ends after the line break of its closing "---".
         const to = doc.lineAt(node.name === "Table" ? node.to : Math.max(node.from, node.to - 1)).to;
-        if (to > from && !selectionTouches(state, from, to)) {
+        if (to > from && !selectionTouches(state, from, to) && !touchesInk(state, from, to)) {
           const source = doc.sliceString(from, to);
           const widget = node.name === "Table" ? new TableWidget(source) : new PropertiesWidget(source);
           out.push(Decoration.replace({ kind: "block", block: true, widget }).range(from, to));
