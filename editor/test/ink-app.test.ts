@@ -81,6 +81,18 @@ test("a drawing of many strokes is one step in the note's history", () => {
   expect(text()).toBe("Hello\n\nworld");
 });
 
+test("words typed just before the page opens go out before the strokes, never after them", () => {
+  const { button, stroke, view, sent, inkIn } = setup();
+  view().dispatch({ changes: { from: 5, insert: " there" }, userEvent: "input.type" });
+  button("Handwriting").click();
+  expect(sent()).toEqual(["Hello there\n\nworld"]);
+  stroke(30, 40);
+  vi.advanceTimersByTime(2000);
+  const last = sent().pop()!;
+  expect(last).toContain("Hello there");
+  expect(inkIn(last)!.strokes.length).toBe(1);
+});
+
 test("Android's Back keeps the handwriting, and does not leave the note", () => {
   const { button, stroke, send, page, text, log } = setup();
   button("Handwriting").click();
