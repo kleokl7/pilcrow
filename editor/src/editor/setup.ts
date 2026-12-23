@@ -1,7 +1,7 @@
 import { Annotation, Compartment, EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, forceParsing, syntaxHighlighting } from "@codemirror/language";
 import { html } from "@codemirror/lang-html";
 import { deleteMarkupBackward, markdown, markdownLanguage as gfm } from "@codemirror/lang-markdown";
 import { xml } from "@codemirror/lang-xml";
@@ -13,6 +13,8 @@ import { continueList, deleteHiddenMarkBackward, indentItem, insertLink, outdent
 import { findBar, openFind } from "./find";
 import { livePreview } from "./inline";
 import { lineNumbers } from "./lines";
+import { type InkActions, inkActions, inkEditing, inkFold } from "../ink/block";
+import { INK_INFO } from "../ink/format";
 import { type MarksMode, focusTracking } from "./reveal";
 import { Wikilink } from "./wikilink";
 
@@ -51,6 +53,8 @@ export interface EditorOptions {
   top?: number;
   onChange: (text: string) => void;
   onOpenUrl: (url: string) => void;
+  /** What Edit and Turn into text on a drawing do. */
+  ink?: InkActions;
 }
 
 /** "hide" is the design. "dim" is the fallback if a phone keyboard misbehaves next to hidden marks (spec, Risk 2). */
@@ -58,6 +62,9 @@ export const MARKS_MODE: MarksMode = "hide";
 
 /** The longest a change waits before it is reported. Not a pause: it counts from the first unreported keystroke. */
 export const CHANGE_DEBOUNCE_MS = 250;
+
+/** The longest that opening a note with drawings waits for all of them to be found. The rest is found a moment later. */
+const INK_PARSE_MS = 250;
 
 /** GitHub-flavoured Markdown, with YAML frontmatter and [[wikilinks]]. */
 export function markdownLanguage(): Extension {
@@ -80,7 +87,7 @@ const sourceHighlight = HighlightStyle.define([
 ]);
 
 function sourceMode(): Extension {
-  return [EditorView.editorAttributes.of({ class: "pc-source" }), syntaxHighlighting(sourceHighlight)];
+  return [EditorView.editorAttributes.of({ class: "pc-source" }), syntaxHighlighting(sourceHighlight), inkFold()];
 }
 
 const codeHighlight = HighlightStyle.define([
@@ -110,6 +117,8 @@ function formattedMode(opts: EditorOptions): Extension {
     focusTracking,
     livePreview({ marks: MARKS_MODE, onOpenUrl: opts.onOpenUrl }),
     blockPreview({ marks: MARKS_MODE }),
+    inkEditing(),
+    opts.ink ? inkActions.of(opts.ink) : [],
     // Only where marks are hidden: in Source view Backspace must delete one character.
     MARKS_MODE === "hide" ? Prec.high(keymap.of([{ key: "Backspace", run: deleteHiddenMarkBackward }])) : [],
   ];
@@ -192,6 +201,9 @@ export function createEditor(opts: EditorOptions): PilcrowEditor {
     scrollTo: within(opts.top) > 0 ? EditorView.scrollIntoView(within(opts.top), { y: "start", yMargin: 0 }) : undefined,
     state: start.update({ selection: EditorSelection.cursor(within(opts.cursor)) }).state,
   });
+  // A note is parsed a piece at a time while it is on screen. The data of a drawing is long, and until its block has been
+  // parsed to the end it would show as code.
+  if (kind === "markdown" && opts.doc.includes("```" + INK_INFO)) forceParsing(view, view.state.doc.length, INK_PARSE_MS);
 
   return {
     view,

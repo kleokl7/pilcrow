@@ -1,8 +1,9 @@
 import {
   SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchPanelOpen, setSearchQuery,
 } from "@codemirror/search";
-import { EditorSelection, type EditorState, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type Panel, type ViewUpdate, runScopeHandlers } from "@codemirror/view";
+import { outsideInk } from "../ink/block";
 import { h, svg } from "../ui/dom";
 
 /** Matches are not counted past this many, nor past this many characters: a very long note is not walked to its end for a number. */
@@ -83,7 +84,7 @@ function findPanel(view: EditorView): Panel {
   /** Takes the word from the fields. With `jump`, the selection goes to the first match from where it is. */
   const commit = (jump: boolean, flags: { caseSensitive?: boolean; wholeWord?: boolean } = {}) => {
     const next = new SearchQuery({ search: find.value, replace: replace?.value ?? "", literal: true,
-      caseSensitive: query.caseSensitive, wholeWord: query.wholeWord, ...flags });
+      caseSensitive: query.caseSensitive, wholeWord: query.wholeWord, test: outsideInk, ...flags });
     if (next.eq(query)) return;
     query = next;
     const match = jump && next.valid ? matchFrom(view.state, next, view.state.selection.main.from) : null;
@@ -160,9 +161,19 @@ function findPanel(view: EditorView): Panel {
   };
 }
 
+/** Any query, also the one CodeMirror makes of a selected word, passes over the data of drawings. */
+const passOverInk = EditorState.transactionFilter.of((tr) => {
+  let query: SearchQuery | null = null;
+  for (const effect of tr.effects) if (effect.is(setSearchQuery)) query = effect.value;
+  if (!query || query.test === outsideInk) return tr;
+  const { search, replace, caseSensitive, literal, regexp, wholeWord } = query;
+  // The last query of a transaction counts.
+  return [tr, { effects: setSearchQuery.of(new SearchQuery({ search, replace, caseSensitive, literal, regexp, wholeWord, test: outsideInk })) }];
+});
+
 /** The search state, with the find bar as its panel. Words are looked for as typed, never as a pattern. */
 export function findBar(): Extension {
-  return search({ top: true, literal: true, createPanel: findPanel });
+  return [search({ top: true, literal: true, createPanel: findPanel }), passOverInk];
 }
 
 /** Opens the find bar, or goes back to its field when it is open already. */

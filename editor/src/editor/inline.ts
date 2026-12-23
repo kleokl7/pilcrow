@@ -2,6 +2,7 @@ import { type EditorState, type Extension, Facet, type Range, RangeSet, StateEff
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import { inkAt } from "../ink/block";
 import { type MarksMode, revealedAt, selectionActive, selectionTouches } from "./reveal";
 import { BulletWidget, CheckboxWidget, RuleWidget } from "./widgets";
 
@@ -139,6 +140,7 @@ export function buildDecorations(
         }
 
         if (name === "FencedCode" || name === "CodeBlock") {
+          if (inkAt(state, ref)) return false; // drawn by the block widgets
           eachLine(from, to, (lf) => lineClass(lf, "pc-codeblock"));
           if (name === "FencedCode") {
             const revealed = revealedAt(state, { name, from, to });

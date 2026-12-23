@@ -147,3 +147,19 @@ span.pc-code, code.pc-code { font-family: var(--mono); font-size: 0.88em; backgr
   #app .cm-searchMatch { background: color-mix(in srgb, var(--mark) 22%, transparent); }
   #app .cm-searchMatch-selected { background: color-mix(in srgb, var(--mark) 50%, transparent); }
 }
+
+/* ---------- Handwriting ----------
+   A drawing is as wide as the page it was written on, margins included, so on the same screen it has its own size. */
+.pc-ink { padding: 2px 0; }
+.pc-ink-face { cursor: pointer; }
+.pc-ink-face svg { display: block; width: 100%; height: auto; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.pc-ink-on { margin: 0 6px; padding: 1px 0 0; border: 1px solid var(--primary); border-radius: 12px; background: var(--key); }
+/* The outline takes the room of the margin beside it: the ink stays where it is. */
+.pc-ink-on .pc-ink-face { margin: 0 -7px; }
+.pc-ink-strange { margin: 4px 18px 4px 34px !important; padding: 12px 14px; border-radius: 9px; background: var(--surface); color: var(--ink-2); font: 15px/1.4 var(--ui); }
+.pc-ink-actions { display: flex; margin: 4px 8px 0; border-top: 1px solid var(--rule); font-family: var(--ui); }
+.pc-ink-actions button { flex: 1 1 auto; min-height: 48px; padding: 0 8px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--primary); }
+.pc-ink-actions button:last-child { color: var(--ink-2); }
+.pc-ink-actions button:active { background: var(--surface); }
+.pc-ink-actions button:disabled { color: var(--ink-3); }
+.pc-ink-fold { padding: 2px 8px; border-radius: 6px; background: var(--surface); color: var(--ink-2); font: 14px/1.5 var(--ui); cursor: pointer; }

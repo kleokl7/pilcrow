@@ -1,4 +1,5 @@
 import type { DraftRow } from "../bridge";
+import { foldInk } from "../ink/format";
 import { displayName, h } from "./dom";
 import { type Icon, icon } from "./icons";
 import { noteRow } from "./home";
@@ -129,7 +130,7 @@ export function draftText(name: string, text: string, on: { copy(): void; remove
   });
   return h("div", { class: "pc-draft" },
     h("h2", {}, displayName(name)),
-    h("pre", { class: "pc-draft-text" }, text),
+    h("pre", { class: "pc-draft-text" }, foldInk(text, "[Handwriting]")),
     h("div", { class: "pc-draft-actions" }, copy, remove),
   );
 }
