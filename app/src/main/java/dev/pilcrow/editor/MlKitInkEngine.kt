@@ -82,14 +82,6 @@ class MlKitInkEngine private constructor(private val context: Context, private v
         }
     }
 
-    override fun keepOnly(language: String?) = guarded({}) {
-        val models = RemoteModelManager.getInstance()
-        val kept = language?.let(::model)
-        models.getDownloadedModels(DigitalInkRecognitionModel::class.java).addOnSuccessListener(executor) { all ->
-            guarded({}) { for (model in all) if (model != kept) models.deleteDownloadedModel(model) }
-        }
-    }
-
     private fun model(language: String): DigitalInkRecognitionModel? =
         DigitalInkRecognitionModelIdentifier.fromLanguageTag(language)?.let { DigitalInkRecognitionModel.builder(it).build() }
 
@@ -113,7 +105,26 @@ class MlKitInkEngine private constructor(private val context: Context, private v
         /** As many characters as the library looks at. */
         private const val PRE_CONTEXT = 20
         private const val CODE = "libdigitalink.so"
+        /** Where the library keeps its languages, and how the files begin in which it notes what it has. */
+        private const val LANGUAGES = "mlkit_digital_ink_recognition"
+        private const val NOTES = "gms_icing_mdd_"
         private var begun = false
+
+        /**
+         * Deletes the languages. The library has a call for that, but it strikes them from its list first and gets to the
+         * files later: of 25 MB, all was still there after two minutes and 4 MB after seven. Here its list goes with the
+         * files, which is safe only while the library is not running.
+         */
+        fun clear(context: Context) {
+            if (begun) return
+            val languages = File(context.filesDir, LANGUAGES)
+            if (!languages.exists()) return
+            for (name in File(context.dataDir, "shared_prefs").list().orEmpty()) {
+                if (name.startsWith(NOTES)) context.deleteSharedPreferences(name.substringBefore(".xml"))
+            }
+            context.filesDir.listFiles { file -> file.name.startsWith(NOTES) }.orEmpty().forEach { it.delete() }
+            languages.deleteRecursively()
+        }
 
         /** Starts the library, or returns null where the app carries no code for this phone's processor. */
         fun start(context: Context, executor: Executor): MlKitInkEngine? {

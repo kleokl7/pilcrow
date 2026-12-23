@@ -23,17 +23,17 @@ class InkControllerTest {
             this.lines = lines
             answer = done
         }
-        override fun keepOnly(language: String?) { calls += "keep only $language" }
     }
 
     private val engine = FakeEngine()
     private var started = 0
     private var available = true
+    private var cleared = 0
     private val emitted = ArrayList<JSONObject>()
     private val scheduler = FakeScheduler()
     private var language: String? = null
     private val ink = InkController(
-        start = { started++; if (available) engine else null },
+        start = { started++; if (available) engine else null }, clear = { cleared++ },
         getLanguage = { language }, setLanguage = { language = it },
         scheduler = scheduler, emit = { emitted += it },
     )
@@ -92,22 +92,27 @@ class InkControllerTest {
         assertEquals(1, emitted.size)
     }
 
-    @Test fun `no language stays behind when another one was asked for meanwhile`() {
+    @Test fun `of two languages asked for, the last one counts, whichever comes first`() {
         ink.turnOn("en-US")
         ink.turnOn("el")
         engine.downloads[0](null)
         assertNull(language)
-        assertEquals(listOf("download en-US", "download el"), engine.calls)
         engine.downloads[1](null)
         assertEquals("el", language)
-        assertEquals("keep only el", engine.calls.last())
-        // The other way round: the first comes last.
         ink.turnOn("de")
         ink.turnOn("fr")
         engine.downloads[3](null)
         engine.downloads[2](null)
         assertEquals("fr", language)
-        assertEquals("keep only fr", engine.calls.last())
+    }
+
+    @Test fun `what is left of a language goes when the app starts, but only while this is off`() {
+        ink.appStarted()
+        assertEquals(1, cleared)
+        language = "en-US"
+        ink.appStarted()
+        assertEquals(1, cleared)
+        assertEquals(0, started)
     }
 
     @Test fun `an answer in time ends the wait`() {
@@ -117,13 +122,13 @@ class InkControllerTest {
         assertEquals(1, emitted.size)
     }
 
-    @Test fun `another language takes the place of the first, which is deleted`() {
+    @Test fun `another language takes the place of the first once it is here`() {
         language = "en-US"
         ink.turnOn("el")
         assertEquals("en-US", language)
         engine.downloads.last()(null)
         assertEquals("el", language)
-        assertEquals(listOf("download el", "keep only el"), engine.calls)
+        assertEquals(listOf("download el"), engine.calls)
     }
 
     @Test fun `a failed change of language keeps the one that works`() {
@@ -141,11 +146,9 @@ class InkControllerTest {
         ink.turnOff()
         assertNull(language)
         assertTrue(last.isNull("language"))
-        assertEquals("keep only null", engine.calls.last())
-        engine.calls.clear()
+        assertEquals(1, cleared)
         engine.downloads.last()(null)
         assertNull(language)
-        assertEquals(listOf("keep only null"), engine.calls)
     }
 
     @Test fun `written lines come back as text, for the drawing that asked`() {
@@ -184,7 +187,7 @@ class InkControllerTest {
         engine.answer(null, InkFailure.OTHER)
         assertEquals("failed", last.getString("error"))
         available = false
-        val fresh = InkController({ null }, { language }, { language = it }, scheduler) { emitted += it }
+        val fresh = InkController({ null }, {}, { language }, { language = it }, scheduler) { emitted += it }
         fresh.recognize("none", request)
         assertEquals("unavailable", last.getString("error"))
     }

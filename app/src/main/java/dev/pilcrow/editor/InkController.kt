@@ -24,9 +24,6 @@ interface InkEngine {
 
     /** One text for each line, or the reason there is none. */
     fun recognize(language: String, lines: List<InkLine>, done: (List<String>?, InkFailure?) -> Unit)
-
-    /** Deletes every language on the phone but this one. */
-    fun keepOnly(language: String?)
 }
 
 /**
@@ -36,9 +33,11 @@ interface InkEngine {
  * No Android imports. All calls on one thread.
  *
  * @param start starts the library, or returns null on a phone it does not run on. Called when it is first needed.
+ * @param clear deletes the languages on the phone, unless the library is running. Then the next start of the app does it.
  */
 class InkController(
     private val start: () -> InkEngine?,
+    private val clear: () -> Unit,
     private val getLanguage: () -> String?,
     private val setLanguage: (String?) -> Unit,
     private val scheduler: Scheduler,
@@ -49,8 +48,12 @@ class InkController(
 
     /** The download under way. An answer to an earlier one no longer counts. */
     private var attempt = 0
-    private var arriving: String? = null
     private var wait: Scheduler.Cancellable? = null
+
+    /** The app has started. What was left when this was turned off, or never got as far as being on, goes now. */
+    fun appStarted() {
+        if (getLanguage() == null) clear()
+    }
 
     /** The user agreed: get this language and, once it is here, remember that it is on. */
     fun turnOn(language: String) {
@@ -58,7 +61,6 @@ class InkController(
         endAttempt()
         val engine = engine() ?: return say("unavailable")
         val mine = attempt
-        arriving = language
         var told = false
         wait = scheduler.schedule(DOWNLOAD_WAIT_MS) {
             if (mine != attempt) return@schedule
@@ -66,15 +68,10 @@ class InkController(
             say("download")
         }
         engine.download(language) { failure ->
-            if (mine != attempt) {
-                // Turned off, or another language was asked for, while this one was on its way: it must not stay behind.
-                if (arriving == null) engine.keepOnly(getLanguage())
-                return@download
-            }
+            if (mine != attempt) return@download
             endAttempt()
             if (failure == null) {
                 setLanguage(language)
-                engine.keepOnly(language)
                 say(null)
             } else if (!told) {
                 say(if (failure == InkFailure.DOWNLOAD) "download" else "unavailable")
@@ -83,11 +80,9 @@ class InkController(
     }
 
     fun turnOff() {
-        val on = getLanguage() != null || arriving != null
         endAttempt()
         setLanguage(null)
-        // Without a language there is nothing to delete, and no reason to start the library.
-        if (on) engine()?.keepOnly(null)
+        clear()
         say(null)
     }
 
@@ -111,7 +106,6 @@ class InkController(
 
     private fun endAttempt() {
         attempt++
-        arriving = null
         wait?.cancel()
         wait = null
     }

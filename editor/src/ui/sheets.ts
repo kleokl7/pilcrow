@@ -132,8 +132,8 @@ export function languageSheet(current: string | null, on: { start(language: stri
       current ? null : h("p", {}, "Pilcrow uses Google’s ML Kit to read your handwriting on this phone. Your handwriting and the text are not sent to Google."),
       h("label", { class: "pc-field" }, h("span", {}, "Language"), select),
       ...(current
-        ? [small(`A new language ${download} It takes the place of the one you have.`),
-          small("Turning this off deletes the language from this phone. Usage statistics that ML Kit has already collected may still be sent to Google.")]
+        ? [small(`A new language ${download} The one you have stays on this phone too, so changing back needs no download.`),
+          small("Turning this off deletes the languages from this phone, at the latest when Pilcrow next starts. Usage statistics that ML Kit has already collected may still be sent to Google.")]
         : [small(`The language ${download}`),
           small("Google does get usage statistics from ML Kit: your phone model and Android version, the app’s name and version, an ID for this installation, the language, and how the reading goes (speed, sizes, errors). You can turn this off in the note’s More menu. Statistics collected until then may still be sent.")]),
       alert, start, second),
