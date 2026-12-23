@@ -2,8 +2,11 @@ import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { markdownLanguage } from "../../src/editor/setup";
 
+/** A state whose text is parsed to the end. By itself CodeMirror stops after 20 ms, which a busy computer needs for a few words. */
 export function stateOf(doc: string, cursor = 0): EditorState {
-  return EditorState.create({ doc, selection: { anchor: Math.min(cursor, doc.length) }, extensions: [markdownLanguage()] });
+  const state = EditorState.create({ doc, selection: { anchor: Math.min(cursor, doc.length) }, extensions: [markdownLanguage()] });
+  ensureSyntaxTree(state, doc.length, 5000);
+  return state.update({}).state;
 }
 
 /** Every syntax node as "Name@from-to", in document order. */
