@@ -97,7 +97,7 @@ describe("in the app", () => {
   test("the first time it says what is downloaded and what Google gets, and does nothing until the user agrees", () => {
     const { toText, sheet, button, calls, text } = setup();
     toText();
-    for (const words of ["20 MB", "on this phone", "Google", "usage statistics", "phone model", "Android version", "app’s name and version", "ID for this installation", "language", "speed", "errors", "turn this off", "may still be sent", "not sent to Google"]) expect(sheet()!.textContent, words).toContain(words);
+    for (const words of ["20 MB", "on this phone", "Google", "usage statistics", "phone model", "Android version", "app’s name and version", "ID for this installation", "language", "speed", "errors", "turn this off", "may still be sent", "not sent to Google"]) expect(sheet()!.textContent, words).toContain(words);
     expect(sheet()!.querySelector("select")!.value).toBe("en-US");
     expect([...calls("turnOnInk"), ...calls("recognizeInk")]).toEqual([]);
     button("Not now").click();
@@ -113,6 +113,7 @@ describe("in the app", () => {
     button("Download and continue").click();
     expect(calls("turnOnInk")).toEqual(['turnOnInk("el")']);
     expect(button("Downloading…").disabled).toBe(true);
+    expect(button("Close")).toBeDefined();
     expect(sheet()!.querySelector("select")!.disabled).toBe(true);
     send({ type: "ink", language: "el" });
     expect(sheet()).toBeNull();
