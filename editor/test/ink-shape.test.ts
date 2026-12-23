@@ -21,6 +21,38 @@ test("simplify moves nothing by more than the eye can see", () => {
   for (const p of circle) expect(hits(thin, p.x, p.y, 0.4 - strokeWidth(4) / 2)).toBe(true);
 });
 
+/** Points along the path that is really drawn. */
+function drawn(stroke: Stroke): Point[] {
+  const out: Point[] = [];
+  for (const { d } of runs(stroke)) {
+    let x = 0, y = 0;
+    for (const [, name, numbers] of d.matchAll(/([MLQ])([^MLQ]*)/g)) {
+      const v = numbers.trim().split(/[ ,]+/).map(Number);
+      const [ex, ey] = v.slice(-2);
+      const [cx, cy] = name === "Q" ? v : [(x + ex) / 2, (y + ey) / 2];
+      if (name !== "M") for (let t = 0; t <= 1; t += 0.004) out.push(at((1 - t) ** 2 * x + 2 * t * (1 - t) * cx + t * t * ex, (1 - t) ** 2 * y + 2 * t * (1 - t) * cy + t * t * ey));
+      [x, y] = [ex, ey];
+    }
+  }
+  return out;
+}
+/** The farthest that any point of the original is from what is drawn. */
+const strays = (original: Stroke) => {
+  const path = drawn(simplify(original));
+  return Math.max(...original.map((p) => Math.min(...path.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))));
+};
+
+test("a drawn box keeps its corners and its straight sides", () => {
+  const corners = [at(0, 0), at(170, 0), at(170, 35), at(0, 35), at(0, 0)];
+  expect(strays(corners.slice(1).flatMap((c, i) => between(corners[i], c, 60)))).toBeLessThan(1.2);
+});
+
+test("small round letters and large circles are drawn as they were written", () => {
+  for (const r of [3, 6, 15, 60]) {
+    expect(strays(Array.from({ length: 120 }, (_, i) => at(100 + r * Math.cos(i / 19), 100 + r * Math.sin(i / 19)))), `radius ${r}`).toBeLessThan(0.7);
+  }
+});
+
 test("a dot and a tap in place stay one point", () => {
   expect(simplify([at(5, 5)])).toEqual([at(5, 5)]);
   expect(simplify([at(5, 5), at(5, 5), at(5, 5)])).toEqual([at(5, 5)]);

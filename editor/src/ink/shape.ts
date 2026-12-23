@@ -60,7 +60,13 @@ export interface Run {
 
 const n = (value: number) => String(Math.round(value * 100) / 100);
 
-/** A stroke as smooth curves through the middles between its points, cut where the thickness changes. */
+/** How far from a point the line may start to bend towards the next one. More would round off the corners of a box. */
+const BEND = 2.5;
+
+/**
+ * A stroke as lines that bend at its points, cut where the thickness changes. Where points are close together, as in
+ * small letters, the bends meet and the line is a smooth curve.
+ */
 export function runs(stroke: Stroke): Run[] {
   const [first] = stroke;
   // A line without a length has no round end on a canvas, so a dot gets a length nobody sees.
@@ -74,18 +80,24 @@ export function runs(stroke: Stroke): Run[] {
     else out.push({ level, d: `M${n(x)} ${n(y)}${piece}` });
   };
   for (let i = 1; i < stroke.length; i++) {
+    const from = stroke[i - 1];
     const point = stroke[i];
     const next = stroke[i + 1];
-    const level = levelOf((stroke[i - 1].p + point.p) / 2);
+    const level = levelOf((from.p + point.p) / 2);
     if (!next) {
       add(level, `L${n(point.x)} ${n(point.y)}`);
-    } else {
-      const midX = (point.x + next.x) / 2;
-      const midY = (point.y + next.y) / 2;
-      add(level, `Q${n(point.x)} ${n(point.y)} ${n(midX)} ${n(midY)}`);
-      x = midX;
-      y = midY;
+      break;
     }
+    const before = Math.hypot(point.x - from.x, point.y - from.y);
+    const after = Math.hypot(next.x - point.x, next.y - point.y);
+    const back = before ? Math.min(0.5, BEND / before) : 0;
+    const on = after ? Math.min(0.5, BEND / after) : 0;
+    const endX = point.x + (next.x - point.x) * on;
+    const endY = point.y + (next.y - point.y) * on;
+    const straight = back < 0.5 ? `L${n(point.x + (from.x - point.x) * back)} ${n(point.y + (from.y - point.y) * back)}` : "";
+    add(level, `${straight}Q${n(point.x)} ${n(point.y)} ${n(endX)} ${n(endY)}`);
+    x = endX;
+    y = endY;
   }
   return out;
 }
