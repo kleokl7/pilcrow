@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -184,7 +185,7 @@ class MainActivity : ComponentActivity(), Session.Effects {
         webView.loadUrl(START_URL)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun newWebView(): WebView = WebView(this).apply {
         setBackgroundColor(paperColor())
         overScrollMode = WebView.OVER_SCROLL_NEVER
@@ -195,6 +196,13 @@ class MainActivity : ComponentActivity(), Session.Effects {
         settings.textZoom = 100
         // A link on an HTML page asks for a new window; onCreateWindow turns that into the browser.
         settings.setSupportMultipleWindows(true)
+        // Android holds what a pen reports until the screen draws again, about 10 ms, and passes on every second report
+        // or fewer. For handwriting they should come at once, and all of them. A finger scrolls more evenly without this.
+        setOnTouchListener { view, event ->
+            val pen = event.getToolType(0).let { it == MotionEvent.TOOL_TYPE_STYLUS || it == MotionEvent.TOOL_TYPE_ERASER }
+            if (pen && event.actionMasked == MotionEvent.ACTION_DOWN) view.requestUnbufferedDispatch(event)
+            false
+        }
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
