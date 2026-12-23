@@ -6,6 +6,7 @@ import { outline } from "./outline";
 import { insertTemplate, templateList } from "./templates";
 import { type EditorScreen, renderEditorScreen } from "./editor-screen";
 import { type LibraryState, renderHome, sortLabels } from "./home";
+import { createInkReader } from "./ink-reader";
 import { type Sheet, Sheets, conflictQuestion, discardQuestion, draftList, draftText, lostNote, menu } from "./sheets";
 
 /** How long a one-line notice stays on screen. */
@@ -15,6 +16,7 @@ const NOTICE_MS = 4000;
 export function mountApp(root: HTMLElement, native: NativeApi): void {
   const stage = root.appendChild(h("div", { class: "pc-stage" }));
   const sheets = new Sheets(root);
+  const reader = createInkReader({ native, sheets, toast: (message) => toast(message), screen: () => screen });
   let viewMode: ViewMode = "formatted";
   let lineNumbers = false;
   let recents: RecentNote[] = [];
@@ -149,6 +151,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
           },
           { label: "Copy all text", icon: "copy", run: () => native.copyText(current.editor.getText()) },
           { label: "Recent drafts", icon: "history", run: openDrafts },
+          ...(reader.isOn() ? [{ label: "Handwriting language", icon: "pen" as const, run: reader.choose }] : []),
           { label: "Appearance", icon: "appearance", run: openAppearance },
         ], () => sheet.close(), displayName(event.name)));
       },
@@ -171,6 +174,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
           keep: () => sheet.close(),
         }));
       },
+      onInkToText: (range) => reader.read(current, range),
       onSay: toast,
       onPreparePage: (ref, html) => native.preparePage(ref, html),
     });
@@ -186,6 +190,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
     if (toastTimer) clearTimeout(toastTimer);
     const el = root.appendChild(h("div", { class: "pc-toast", role: "status" }, message));
     toastTimer = setTimeout(() => el.remove(), NOTICE_MS);
+    return () => el.remove();
   };
 
   installDispatcher((event) => {
@@ -197,6 +202,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
         appearance.theme = event.theme ?? "system";
         appearance.textSize = event.textSize ?? 17;
         appearance.serif = event.serif ?? false;
+        reader.setLanguage(event.inkLanguage ?? null);
         applyAppearance();
         break;
       case "home":
@@ -236,6 +242,12 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
         break;
       case "page":
         screen?.showPage(event.ref, event.url, event.scripts);
+        break;
+      case "ink":
+        reader.changed(event);
+        break;
+      case "inkText":
+        reader.answer(event);
         break;
       case "lost": {
         sheets.closeAll(false);

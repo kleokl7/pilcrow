@@ -1,7 +1,7 @@
 import { Annotation, Compartment, EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { HighlightStyle, forceParsing, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, type LanguageSupport, forceParsing, syntaxHighlighting } from "@codemirror/language";
 import { html } from "@codemirror/lang-html";
 import { deleteMarkupBackward, markdown, markdownLanguage as gfm } from "@codemirror/lang-markdown";
 import { xml } from "@codemirror/lang-xml";
@@ -67,7 +67,7 @@ export const CHANGE_DEBOUNCE_MS = 250;
 const INK_PARSE_MS = 250;
 
 /** GitHub-flavoured Markdown, with YAML frontmatter and [[wikilinks]]. */
-export function markdownLanguage(): Extension {
+export function markdownLanguage(): LanguageSupport {
   // addKeymap: false — the package's own Enter binding outranks ours and keeps empty list items; setup.ts binds the keys.
   return yamlFrontmatter({ content: markdown({ base: gfm, extensions: [Wikilink], completeHTMLTags: false, addKeymap: false }) });
 }

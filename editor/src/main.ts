@@ -106,6 +106,10 @@ function demoNative(): NativeApi {
     },
     // There is no page server in a browser: a test fills this address in itself (scratch Playwright scripts do).
     preparePage: (ref) => setTimeout(() => send({ type: "page", ref, url: "https://page.pilcrow.invalid/demo/", scripts: true })),
+    turnOnInk: (language) => setTimeout(() => send({ type: "ink", language }), 1500),
+    turnOffInk: () => send({ type: "ink", language: null }),
+    recognizeInk: (ref, request) =>
+      setTimeout(() => send({ type: "inkText", ref, lines: (JSON.parse(request) as unknown[]).map((_, i) => ["launch Tuesday", "banner"][i] ?? "") }), 500),
     resolveConflict: () => send({ type: "saveState", state: "saved" }),
     retrySave: () => send({ type: "saveState", state: "saved" }),
     requestDrafts: drafts,

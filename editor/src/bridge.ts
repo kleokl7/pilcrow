@@ -43,6 +43,11 @@ export interface NativeApi {
   exitApp(): void;
   /** An HTML page to show. Native answers with a "page" event carrying the same `ref`. */
   preparePage(ref: string, html: string): void;
+  /** The user agreed to turn handwriting into text: downloads the language. Native answers with an "ink" event. */
+  turnOnInk(language: string): void;
+  turnOffInk(): void;
+  /** Reads a drawing (see inkRequest). Native answers with an "inkText" event carrying the same `ref`. */
+  recognizeInk(ref: string, request: string): void;
 }
 
 export interface RecentNote {
@@ -66,7 +71,7 @@ export type SaveStateName = "saved" | "saving" | "failed" | "conflict";
 /** Native → web. Kotlin calls window.pilcrow.dispatch(jsonString). */
 export type NativeEvent =
   /** Sent once, before anything else. */
-  | ({ type: "settings"; viewMode: ViewMode; lineNumbers: boolean; sort?: SortOrder } & Partial<Appearance>)
+  | ({ type: "settings"; viewMode: ViewMode; lineNumbers: boolean; sort?: SortOrder; inkLanguage?: string | null } & Partial<Appearance>)
   | { type: "home"; recents: RecentNote[] }
   /** `place` names where the file lives ("Drive", or "" when unknown). `cursor` and `top` are where the user left the note. */
   | {
@@ -81,13 +86,17 @@ export type NativeEvent =
   | { type: "lost"; id: string; name: string }
   /** Where the page for `ref` is served, and whether it may run scripts. */
   | { type: "page"; ref: string; url: string; scripts: boolean }
+  /** The language handwriting is read in, or null while that is off, and what went wrong on the way to another. */
+  | { type: "ink"; language: string | null; error?: "download" | "unavailable" }
+  /** What a drawing says, one text for each written line, or why there is none. "off": its language is no longer on the phone. */
+  | { type: "inkText"; ref: string; lines?: string[]; error?: "off" | "unavailable" | "failed" }
   | { type: "back" };
 
 const METHODS: (keyof NativeApi)[] = [
   "createFromTemplate", "setPinned", "setSort", "setAppearance",
   "ready", "openPicker", "createNote", "openRecent", "findAgain", "forgetRecent", "docChanged", "closeDocument", "retrySave",
   "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "setPosition", "requestDrafts", "readDraft", "discardDraft", "copyText",
-  "openUrl", "exitApp", "preparePage",
+  "openUrl", "exitApp", "preparePage", "turnOnInk", "turnOffInk", "recognizeInk",
 ];
 
 /** A stand-in for the Android side that records every call as "method(arg, …)". */

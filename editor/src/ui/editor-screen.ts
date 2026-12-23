@@ -1,7 +1,7 @@
 import type { SaveStateName } from "../bridge";
 import { closeFind, openFind } from "../editor/find";
 import { type DocKind, type PilcrowEditor, type ViewMode, createEditor } from "../editor/setup";
-import { type InkRange, composeInk, inkChange } from "../ink/block";
+import { type InkRange, composeInk, inkBlocks, inkChange, insertInkText } from "../ink/block";
 import { type WritingPage, createWritingPage } from "../ink/page";
 import { renderCsv } from "../views/csv";
 import { type PageView, createPageView } from "../views/page";
@@ -36,6 +36,8 @@ export interface EditorScreenOptions {
   onOpenUrl(url: string): void;
   /** Asks whether handwriting that is not in the note yet may be thrown away. */
   onAskDiscard(discard: () => void): void;
+  /** "Turn into text" on a drawing. The text comes to addInkText. */
+  onInkToText(range: InkRange): void;
   /** A short message to the user. */
   onSay(message: string): void;
   /** HTML only: asks native to serve this page. The answer comes to showPage with the same ref. */
@@ -58,6 +60,8 @@ export interface EditorScreen {
   find(): void;
   /** Puts what is on the writing page in the note and closes the page. False when it was not open. */
   finishWriting(): boolean;
+  /** Puts what a drawing says under it, unless the drawing was changed or deleted since it was read. */
+  addInkText(range: InkRange, text: string): void;
   /** Closes the find bar. False when it was not open. */
   closeFind(): boolean;
   destroy(): void;
@@ -139,7 +143,7 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     top: opts.top,
     onChange: opts.onChange,
     onOpenUrl: opts.onOpenUrl,
-    ink: { edit: (range) => openWriting(range), toText: () => {} },
+    ink: { edit: (range) => openWriting(range), toText: opts.onInkToText },
   });
   // Lets tests and the WebView inspector reach the editor from the DOM.
   (editor.view.dom as unknown as { pilcrowView: unknown }).pilcrowView = editor.view;
@@ -286,6 +290,17 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
       if (!writing) return false;
       writing.done();
       return true;
+    },
+    addInkText(range, text) {
+      // The writing page works on the note as it was when the page opened.
+      if (writing) return;
+      const { view } = editor;
+      const same = inkBlocks(view.state).filter((one) => one.data === range.data);
+      if (!same.length) return;
+      // Of two equal drawings, the one nearest to where it was.
+      const now = same.reduce((best, one) => (Math.abs(one.from - range.from) < Math.abs(best.from - range.from) ? one : best));
+      view.dispatch(insertInkText(view.state, now, text));
+      editor.flush();
     },
     closeFind: () => closeFind(editor.view),
     destroy() {
