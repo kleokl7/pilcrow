@@ -129,7 +129,7 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 503 automated
+Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 504 automated
 tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.
