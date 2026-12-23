@@ -38,6 +38,18 @@ test("data this version cannot read is refused as a whole", () => {
   ]) expect(parseInk(bad), bad).toBeNull();
 });
 
+test("a stroke keeps the thickness of its pen, and one of the usual pen says nothing about it", () => {
+  const thick: Stroke = [{ ...line[0], pen: 3.8 }, ...line.slice(1)];
+  expect(encodeStroke(thick)).toBe("38." + encodeStroke(line));
+  expect(decodeStroke(encodeStroke(thick))).toEqual(thick);
+  expect(encodeStroke(line)).not.toContain(".");
+  expect(parseInk(inkData({ width: 384, strokes: [thick, dot] }))).toEqual({ width: 384, strokes: [thick, dot] });
+});
+
+test("a thickness no pen has is damage", () => {
+  for (const pen of ["0.", ".", "201.", "-3.", "3.8.", "x.", "038."]) expect(decodeStroke(pen + encodeStroke(dot)), pen).toBeNull();
+});
+
 test("a drawing with no strokes left is not a drawing", () => {
   expect(parseInk("v1 384 ")).toBeNull();
 });

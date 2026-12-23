@@ -7,13 +7,16 @@ let page: WritingPage;
 let log: [string, Drawing | null | undefined][];
 let discard: (() => void) | null;
 let room: number;
+let pens: number[];
 
-function open(drawing: Drawing | null = null, size = { width: 384, height: 700 }) {
+function open(drawing: Drawing | null = null, size = { width: 384, height: 700 }, pen = 2.3) {
   document.body.innerHTML = "";
   log = [];
   discard = null;
   room = Infinity;
+  pens = [];
   page = createWritingPage({
+    pen, onPen: (size) => pens.push(size),
     drawing, width: 384, room: (size) => size <= room,
     onChange: (d) => log.push(["change", d]), onDone: (d) => log.push(["done", d]), onCancel: () => log.push(["cancel", undefined]),
     onFull: () => log.push(["full", undefined]), askDiscard: (yes) => (discard = yes),
@@ -278,6 +281,100 @@ test("the eraser end of a pen erases without choosing the eraser", () => {
   p.down(80, 100);
   p.up(80, 100);
   expect(result().strokes).toEqual([existing.strokes[0]]);
+});
+
+const row = () => page.el.querySelector<HTMLElement>(".pc-write-row");
+
+test("the pen button offers four thicknesses, and the one chosen is for the strokes that follow", () => {
+  const sheet = open(existing);
+  expect(row()).toBeNull();
+  button("Pen").click();
+  expect(button("Pen").getAttribute("aria-expanded")).toBe("true");
+  expect([...row()!.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Fine", "false"], ["Medium", "true"], ["Thick", "false"], ["Extra thick", "false"]]);
+  button("Thick").click();
+  expect(row()).toBeNull();
+  expect(pens).toEqual([3.8]);
+  draw(sheet, "touch", [10, 200], [60, 200]);
+  button("Pen").click();
+  expect(button("Thick").getAttribute("aria-pressed")).toBe("true");
+  button("Medium").click();
+  draw(sheet, "touch", [10, 300]);
+  expect(result().strokes).toEqual([...existing.strokes, [{ x: 10, y: 200, p: 128, pen: 3.8 }, { x: 60, y: 200, p: 128 }], [{ x: 10, y: 300, p: 128 }]]);
+});
+
+test("a page opens with the pen that was chosen last", () => {
+  const sheet = open(null, undefined, 6);
+  draw(sheet, "touch", [10, 10]);
+  button("Pen").click();
+  expect(button("Extra thick").getAttribute("aria-pressed")).toBe("true");
+  expect(result().strokes[0][0].pen).toBe(6);
+});
+
+test("writing puts the row away and loses no stroke, and so do the buttons", () => {
+  const sheet = open();
+  button("Pen").click();
+  draw(sheet, "touch", [10, 10], [40, 10]);
+  expect(row()).toBeNull();
+  button("Pen").click();
+  button("Pen").click();
+  expect(row()).toBeNull();
+  button("Pen").click();
+  button("Undo").click();
+  expect(row()).toBeNull();
+  button("Redo").click();
+  expect(ends(result())).toEqual([[10, 10, 40, 10]]);
+});
+
+test("the hand that holds the pen does not put the row away", () => {
+  const sheet = open();
+  draw(sheet, "pen", [10, 10], [40, 10]);
+  vi.advanceTimersByTime(5000);
+  button("Pen").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 9, pointerType: "pen" }));
+  button("Pen").click();
+  draw(sheet, "touch", [300, 600], [302, 601]);
+  expect(row()).not.toBeNull();
+  vi.advanceTimersByTime(5000);
+  draw(sheet, "touch", [300, 600], [302, 601]);
+  expect(row()).toBeNull();
+  expect(result().strokes.length).toBe(1);
+});
+
+test("the eraser takes one stroke, or the whole page as one step", () => {
+  const sheet = open(existing);
+  button("Eraser").click();
+  expect([...row()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["One stroke", "Whole page"]);
+  button("One stroke").click();
+  expect(row()).toBeNull();
+  draw(sheet, "touch", [80, 100]);
+  page.flush();
+  expect(log[log.length - 1][1]!.strokes).toEqual([existing.strokes[0]]);
+  button("Undo").click();
+  button("Eraser").click();
+  button("Whole page").click();
+  expect(row()).toBeNull();
+  page.flush();
+  expect(log[log.length - 1][1]).toBeNull();
+  // There is nothing left to erase, so the pen is next.
+  expect(button("Pen").getAttribute("aria-pressed")).toBe("true");
+  button("Undo").click();
+  expect(result()).toEqual(existing);
+});
+
+test("an empty page cannot be cleared", () => {
+  open();
+  button("Eraser").click();
+  expect(button("Whole page").disabled).toBe(true);
+  expect(button("One stroke").disabled).toBe(false);
+});
+
+test("the back button closes the row first, and then the page", () => {
+  open(existing);
+  button("Eraser").click();
+  page.back();
+  expect(row()).toBeNull();
+  expect(log).toEqual([]);
+  page.back();
+  expect(log).toEqual([["done", existing]]);
 });
 
 test("undo and redo go stroke by stroke", () => {

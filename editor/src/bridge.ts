@@ -33,6 +33,8 @@ export interface NativeApi {
   answerDraftOffer(restore: boolean): void;
   setViewMode(mode: ViewMode): void;
   setLineNumbers(on: boolean): void;
+  /** The thickness of the pen for handwriting, in tenths of a unit of the page. */
+  setInkPen(tenths: number): void;
   /** Where the user is in the document `token` names: the cursor and the first line on screen, as offsets into the text. */
   setPosition(token: string, cursor: number, top: number): void;
   requestDrafts(): void;
@@ -71,7 +73,7 @@ export type SaveStateName = "saved" | "saving" | "failed" | "conflict";
 /** Native → web. Kotlin calls window.pilcrow.dispatch(jsonString). */
 export type NativeEvent =
   /** Sent once, before anything else. */
-  | ({ type: "settings"; viewMode: ViewMode; lineNumbers: boolean; sort?: SortOrder; inkLanguage?: string | null } & Partial<Appearance>)
+  | ({ type: "settings"; viewMode: ViewMode; lineNumbers: boolean; sort?: SortOrder; inkLanguage?: string | null; inkPen?: number } & Partial<Appearance>)
   | { type: "home"; recents: RecentNote[] }
   /** `place` names where the file lives ("Drive", or "" when unknown). `cursor` and `top` are where the user left the note. */
   | {
@@ -95,7 +97,7 @@ export type NativeEvent =
 const METHODS: (keyof NativeApi)[] = [
   "createFromTemplate", "setPinned", "setSort", "setAppearance",
   "ready", "openPicker", "createNote", "openRecent", "findAgain", "forgetRecent", "docChanged", "closeDocument", "retrySave",
-  "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "setPosition", "requestDrafts", "readDraft", "discardDraft", "copyText",
+  "resolveConflict", "answerDraftOffer", "setViewMode", "setLineNumbers", "setInkPen", "setPosition", "requestDrafts", "readDraft", "discardDraft", "copyText",
   "openUrl", "exitApp", "preparePage", "turnOnInk", "turnOffInk", "recognizeInk",
 ];
 

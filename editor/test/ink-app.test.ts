@@ -195,3 +195,32 @@ test("a note that is almost full takes no more handwriting and says why", () => 
   if (document.querySelector(".pc-write")) button("Done").click();
   expect(text()).not.toContain("handwriting");
 });
+
+test("the thickness of the pen is remembered, on the phone too", () => {
+  const { button, stroke, log, inkIn, text } = setup();
+  button("Handwriting").click();
+  button("Pen").click();
+  button("Extra thick").click();
+  expect(log).toContain("setInkPen(60)");
+  stroke(30, 40);
+  button("Done").click();
+  expect(inkIn(text())!.strokes[0][0].pen).toBe(6);
+  button("Handwriting").click();
+  stroke(30, 80);
+  button("Pen").click();
+  expect(button("Extra thick").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a pen from the settings is taken up, and one that does not exist is not", () => {
+  const { button, send } = setup();
+  const settings = (inkPen: number): NativeEvent => ({ type: "settings", viewMode: "formatted", lineNumbers: false, inkPen });
+  for (const [inkPen, name] of [[14, "Fine"], [55, "Medium"]] as const) {
+    send(settings(inkPen));
+    send({ type: "home", recents: [] });
+    send({ type: "document", token: "t" + inkPen, name: "Note.md", kind: "markdown", place: "", text: "", readOnly: false, notice: null, draftOfferAt: null, cursor: 0, top: 0 });
+    button("Handwriting").click();
+    button("Pen").click();
+    expect(button(name).getAttribute("aria-pressed")).toBe("true");
+    button("Cancel").click();
+  }
+});

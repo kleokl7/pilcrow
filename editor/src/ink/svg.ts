@@ -1,4 +1,4 @@
-import type { Drawing } from "./format";
+import { type Drawing, penOf } from "./format";
 import { bounds, runs, strokeWidth } from "./shape";
 
 /** Empty space kept above and below the ink when a drawing is shown in a note, in units of its page. */
@@ -19,10 +19,15 @@ export function inkSvg(drawing: Drawing): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.style.maxWidth = drawing.width + "px";
   const paths = new Map<number, string>();
-  for (const stroke of drawing.strokes) for (const { level, d } of runs(stroke)) paths.set(level, (paths.get(level) ?? "") + d);
-  for (const [level, d] of paths) {
+  for (const stroke of drawing.strokes) {
+    for (const { level, d } of runs(stroke)) {
+      const width = strokeWidth(level, penOf(stroke));
+      paths.set(width, (paths.get(width) ?? "") + d);
+    }
+  }
+  for (const [width, d] of paths) {
     const path = svg.appendChild(document.createElementNS(SVG, "path"));
-    path.setAttribute("stroke-width", String(strokeWidth(level)));
+    path.setAttribute("stroke-width", String(width));
     path.setAttribute("d", d);
   }
   return svg;

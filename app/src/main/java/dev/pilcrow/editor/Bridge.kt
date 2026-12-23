@@ -64,6 +64,7 @@ class Bridge(
             "answerDraftOffer" -> a.flag(0).let { restore -> session { answerDraftOffer(restore) } }
             "setViewMode" -> a.text(0).let { mode -> session { setViewMode(mode) } }
             "setLineNumbers" -> a.flag(0).let { on -> session { setLineNumbers(on) } }
+            "setInkPen" -> a.int(0).let { tenths -> session { setInkPen(tenths) } }
             "setPosition" -> Triple(a.text(0), a.int(1), a.int(2)).let { (token, cursor, top) -> session { setPosition(token, cursor, top) } }
             "requestDrafts" -> session { requestDrafts() }
             "readDraft" -> a.text(0).let { id -> session { readDraft(id) } }

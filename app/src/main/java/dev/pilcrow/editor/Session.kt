@@ -44,6 +44,9 @@ class Session(
 
         /** The language handwriting is turned into text in, or null while that is off. */
         var inkLanguage: String?
+
+        /** The thickness of the pen for handwriting, in tenths of a unit of its page. */
+        var inkPen: Int
     }
 
     private class Pending(val uri: String, val canWrite: Boolean, val fromPicker: Boolean)
@@ -87,7 +90,7 @@ class Session(
         drafts.prune()
         emit(JSONObject().put("type", "settings").put("viewMode", settings.viewMode).put("lineNumbers", settings.lineNumbers)
             .put("theme", settings.theme).put("textSize", settings.textSize).put("serif", settings.serif).put("sort", settings.sort)
-            .put("inkLanguage", settings.inkLanguage ?: JSONObject.NULL))
+            .put("inkLanguage", settings.inkLanguage ?: JSONObject.NULL).put("inkPen", settings.inkPen))
         val waiting = pending
         pending = null
         if (waiting != null) load(waiting.uri, waiting.canWrite, waiting.fromPicker) else emitHome()
@@ -305,6 +308,10 @@ class Session(
 
     fun setLineNumbers(on: Boolean) {
         settings.lineNumbers = on
+    }
+
+    fun setInkPen(tenths: Int) {
+        if (tenths in 1..200) settings.inkPen = tenths
     }
 
     /** Where the user was in a note: the cursor, and the first line on screen, both as offsets into the text. */

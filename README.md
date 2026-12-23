@@ -60,8 +60,8 @@ You don’t need to import your notes, move them to a special folder or create a
   keyboard connected, Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+K and Ctrl+F work too, and Tab moves a
   list item in.
 - **Write by hand, inside the note.** The pen on the formatting bar opens a page to write on with a
-  pen or a finger, with an eraser, undo and redo. Two fingers scroll it, and so does one finger once
-  you write with a pen. Done puts the drawing in the note, between your paragraphs. Tap it to edit or
+  pen or a finger. Tap its pen for four thicknesses, and its eraser to take away one stroke or the whole
+  page; there is undo and redo. Two fingers scroll the page, and so does one finger once you write with a pen. Done puts the drawing in the note, between your paragraphs. Tap it to edit or
   delete it. It is saved with the note, stroke by stroke, and covered by drafts like typed text.
 - **Turn handwriting into text, if you want that.** It is off until you agree to it the first time.
   The text goes under the drawing, and the drawing stays. See
@@ -129,7 +129,7 @@ On wider screens, file actions and templates sit alongside the searchable list.
 
 ## Status
 
-Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 505 automated
+Pilcrow is at **0.4.0**. The editor, file handling and page sandbox have 535 automated
 tests. An upgrade from 0.3.0 was checked on an Android 16 emulator with local files.
 Opening a Markdown file from Google Drive through Pilcrow’s **Open a note** was confirmed
 on a phone running Android 16. That check covered opening the file only.

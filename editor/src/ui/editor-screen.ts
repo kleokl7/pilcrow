@@ -34,6 +34,9 @@ export interface EditorScreenOptions {
   onRetry(): void;
   onDraftAnswer(restore: boolean): void;
   onOpenUrl(url: string): void;
+  /** The thickness of the pen for handwriting that was chosen last. */
+  pen: number;
+  onPen(pen: number): void;
   /** Asks whether handwriting that is not in the note yet may be thrown away. */
   onAskDiscard(discard: () => void): void;
   /** "Turn into text" on a drawing. The text comes to addInkText. */
@@ -58,8 +61,8 @@ export interface EditorScreen {
   /** Says where the user is in the note, so that it opens there next time. */
   reportPosition(): void;
   find(): void;
-  /** Puts what is on the writing page in the note and closes the page. False when it was not open. */
-  finishWriting(): boolean;
+  /** The back button on the writing page: closes its row of choices, or puts the drawing in the note. False when it was not open. */
+  backFromWriting(): boolean;
   /** Puts what a drawing says under it, unless the drawing was changed or deleted since it was read. */
   addInkText(range: InkRange, text: string): void;
   /** Closes the find bar. False when it was not open. */
@@ -152,6 +155,7 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
 
   // ---- Writing by hand ----
   let writing: WritingPage | null = null;
+  let pen = opts.pen;
 
   /**
    * Opens the page for a drawing, or for a new one. The note under it does not change until Done, which makes the whole
@@ -179,6 +183,11 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     writing = createWritingPage({
       drawing: range?.ink.drawing ?? null,
       width: view.contentDOM.offsetWidth || PAGE_WIDTH,
+      pen,
+      onPen(chosen) {
+        pen = chosen;
+        opts.onPen(chosen);
+      },
       room: (size) => rest + size <= INK_ROOM,
       onChange(drawing) {
         sent = true;
@@ -286,9 +295,9 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
       if (viewing) setViewing(false);
       openFind(editor.view);
     },
-    finishWriting() {
+    backFromWriting() {
       if (!writing) return false;
-      writing.done();
+      writing.back();
       return true;
     },
     addInkText(range, text) {

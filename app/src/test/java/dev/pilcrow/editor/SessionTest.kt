@@ -25,6 +25,7 @@ class SessionTest {
         override var serif = false
         override var sort = "latest"
         override var inkLanguage: String? = null
+        override var inkPen = 23
     }
     private val drafts: DraftStore by lazy { DraftStore(tmp.newFolder("drafts")) { clock.now + 50_000 } }
     private val recents: RecentsStore by lazy { RecentsStore(File(tmp.root, "recents.json")) }
@@ -557,6 +558,15 @@ class SessionTest {
         assertFalse(settings.lineNumbers)
     }
 
+    @Test fun `the pen is remembered, if there can be such a pen`() {
+        session.setInkPen(38)
+        assertEquals(38, settings.inkPen)
+        for (size in listOf(0, -1, 201)) session.setInkPen(size)
+        assertEquals(38, settings.inkPen)
+        session.onWebReady()
+        assertEquals(38, emitted.first().getInt("inkPen"))
+    }
+
     @Test fun `back, copy and exit go to the right place`() {
         session.onWebReady()
         session.onBackPressed()
@@ -570,7 +580,7 @@ class SessionTest {
     @Test fun `event json uses the field names of the bridge contract`() {
         openNote()
         assertEquals(setOf("type", "token", "name", "kind", "place", "text", "readOnly", "notice", "draftOfferAt", "cursor", "top"), last("document").fieldNames())
-        assertEquals(setOf("type", "viewMode", "lineNumbers", "theme", "textSize", "serif", "sort", "inkLanguage"), last("settings").fieldNames())
+        assertEquals(setOf("type", "viewMode", "lineNumbers", "theme", "textSize", "serif", "sort", "inkLanguage", "inkPen"), last("settings").fieldNames())
         assertEquals(setOf("type", "state"), last("saveState").fieldNames())
         session.closeDocument()
         assertEquals(setOf("type", "recents"), last("home").fieldNames())
