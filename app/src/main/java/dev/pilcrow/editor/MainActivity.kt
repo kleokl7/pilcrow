@@ -112,11 +112,13 @@ class MainActivity : ComponentActivity(), Session.Effects {
 
         ink = InkController(
             start = { MlKitInkEngine.start(applicationContext) { sessionHandler.post(it) } },
+            clear = { MlKitInkEngine.clear(applicationContext) },
             getLanguage = { prefs.inkLanguage },
             setLanguage = { prefs.inkLanguage = it },
             scheduler = HandlerScheduler(sessionHandler),
             emit = ::emit,
         )
+        sessionHandler.post { ink.appStarted() }
 
         assets = WebViewAssetLoader.Builder()
             // The handler serves the APK's assets folder: /assets/editor/index.html is assets/editor/index.html.

@@ -38,7 +38,7 @@ class BridgeTest {
     private val pages = ArrayList<Pair<String, String>>()
     private val inkCalls = ArrayList<String>()
     private val ink = InkController(
-        start = { inkCalls += "start"; null }, getLanguage = { settings.inkLanguage }, setLanguage = { settings.inkLanguage = it },
+        start = { inkCalls += "start"; null }, clear = {}, getLanguage = { settings.inkLanguage }, setLanguage = { settings.inkLanguage = it },
         scheduler = FakeScheduler(), emit = { emitted += it },
     )
     private val bridge = Bridge(post = { call -> posted++; session.call() }, ink = { call -> ink.call() }, preparePage = { ref, html -> pages += ref to html })
