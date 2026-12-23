@@ -31,12 +31,14 @@ class MlKitInkEngine private constructor(private val context: Context, private v
         val model = model(language) ?: return@guarded done(InkFailure.OTHER)
         val models = RemoteModelManager.getInstance()
         models.isModelDownloaded(model).addOnCompleteListener(executor) { here ->
-            when {
-                here.isSuccessful && here.result == true -> done(null)
-                // Without a connection the library waits for one and says nothing.
-                !connected() -> done(InkFailure.DOWNLOAD)
-                else -> models.download(model, DownloadConditions.Builder().build())
-                    .addOnCompleteListener(executor) { done(if (it.isSuccessful) null else InkFailure.DOWNLOAD) }
+            guarded({ done(InkFailure.OTHER) }) {
+                when {
+                    here.isSuccessful && here.result == true -> done(null)
+                    // Without a connection the library waits for one and says nothing.
+                    !connected() -> done(InkFailure.DOWNLOAD)
+                    else -> models.download(model, DownloadConditions.Builder().build())
+                        .addOnCompleteListener(executor) { done(if (it.isSuccessful) null else InkFailure.DOWNLOAD) }
+                }
             }
         }
     }
@@ -73,13 +75,19 @@ class MlKitInkEngine private constructor(private val context: Context, private v
                 recognizer.close()
                 return@addOnCompleteListener done(null, InkFailure.OTHER)
             }
-            texts += read.result.candidates.firstOrNull()?.text?.trim() ?: ""
-            next(recognizer, lines, texts, done)
+            guarded({ done(null, InkFailure.OTHER) }) {
+                texts += read.result.candidates.firstOrNull()?.text?.trim() ?: ""
+                next(recognizer, lines, texts, done)
+            }
         }
     }
 
-    override fun delete(language: String) = guarded({}) {
-        model(language)?.let { RemoteModelManager.getInstance().deleteDownloadedModel(it) }
+    override fun keepOnly(language: String?) = guarded({}) {
+        val models = RemoteModelManager.getInstance()
+        val kept = language?.let(::model)
+        models.getDownloadedModels(DigitalInkRecognitionModel::class.java).addOnSuccessListener(executor) { all ->
+            guarded({}) { for (model in all) if (model != kept) models.deleteDownloadedModel(model) }
+        }
     }
 
     private fun model(language: String): DigitalInkRecognitionModel? =

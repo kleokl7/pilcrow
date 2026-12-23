@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The internet is only for HTML notes: their page may load styles, scripts and pictures from the web.
+    <!-- The internet is for HTML notes, whose page may load styles, scripts and pictures from the web, and for the
+         library that turns handwriting into text, once the user has turned that on.
          The app's own page allows nothing from outside (see the Content-Security-Policy in editor/index.html). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
