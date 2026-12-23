@@ -1,13 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-23)
 
 ### Added
 
 - **Handwriting.** The pen on the formatting bar opens a page to write on with a pen or a finger. The drawing goes into
   the note between your paragraphs, as handwriting. The pen comes in four thicknesses, and the eraser takes one stroke or
-  the whole page. Tap a drawing to edit or delete it. Drafts, saving and the question about
-  a note that changed elsewhere cover it as they cover typed text. In other Markdown apps it is a code block.
+  the whole page. Tap a drawing to edit or delete it. Drafts, saving and the question about a note that changed
+  elsewhere cover it as they cover typed text. In other Markdown apps it is a code block.
 - **Turn into text.** Tap a drawing to have its words written under it. This is off until you agree to it: it uses
   Google's ML Kit, which downloads a language once and sends Google usage statistics, but not your handwriting or the
   text. "Handwriting language" in the note's More menu changes the language or turns it off again.
