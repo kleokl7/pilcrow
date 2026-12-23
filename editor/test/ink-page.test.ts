@@ -181,16 +181,18 @@ test("a pen's line that is cut short is kept", () => {
 
 test("each sign of a resting hand is enough by itself", () => {
   // Down while the pen writes.
-  let sheet = open(existing);
+  let sheet = open({ width: 384, strokes: [[{ x: 10, y: 2000, p: 128 }]] });
   const pen = pointer(sheet, "pen", 9);
   pen.down(10, 200);
   vi.advanceTimersByTime(5000);
   const hand = pointer(sheet, "touch", 1);
   hand.down(300, 600);
-  hand.move(300, 300);
   pen.move(20, 200);
   pen.up(20, 200);
-  expect(ends(result()).pop()).toEqual([10, 200, 20, 200]);
+  hand.move(300, 300);
+  hand.up(300, 300);
+  draw(sheet, "pen", [30, 200], [40, 200]);
+  expect(ends(result()).slice(1)).toEqual([[10, 200, 20, 200], [30, 200, 40, 200]]);
   page.destroy();
   // Down between two strokes of the pen.
   sheet = open({ width: 384, strokes: [[{ x: 10, y: 2000, p: 128 }]] });

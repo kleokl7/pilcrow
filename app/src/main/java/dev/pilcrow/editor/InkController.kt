@@ -25,7 +25,8 @@ interface InkEngine {
     /** One text for each line, or the reason there is none. */
     fun recognize(language: String, lines: List<InkLine>, done: (List<String>?, InkFailure?) -> Unit)
 
-    fun delete(language: String)
+    /** Deletes every language on the phone but this one. */
+    fun keepOnly(language: String?)
 }
 
 /**
@@ -46,7 +47,7 @@ class InkController(
     private var started: InkEngine? = null
     private fun engine(): InkEngine? = started ?: start().also { started = it }
 
-    /** The download under way. An answer to an earlier one is too late to count. */
+    /** The download under way. An answer to an earlier one no longer counts. */
     private var attempt = 0
     private var arriving: String? = null
     private var wait: Scheduler.Cancellable? = null
@@ -58,28 +59,35 @@ class InkController(
         val engine = engine() ?: return say("unavailable")
         val mine = attempt
         arriving = language
+        var told = false
         wait = scheduler.schedule(DOWNLOAD_WAIT_MS) {
             if (mine != attempt) return@schedule
-            endAttempt()
+            told = true
             say("download")
         }
         engine.download(language) { failure ->
-            if (mine != attempt) return@download
+            if (mine != attempt) {
+                // Turned off, or another language was asked for, while this one was on its way: it must not stay behind.
+                if (arriving == null) engine.keepOnly(getLanguage())
+                return@download
+            }
             endAttempt()
-            if (failure != null) return@download say(if (failure == InkFailure.DOWNLOAD) "download" else "unavailable")
-            val before = getLanguage()
-            setLanguage(language)
-            if (before != null && before != language) engine.delete(before)
-            say(null)
+            if (failure == null) {
+                setLanguage(language)
+                engine.keepOnly(language)
+                say(null)
+            } else if (!told) {
+                say(if (failure == InkFailure.DOWNLOAD) "download" else "unavailable")
+            }
         }
     }
 
     fun turnOff() {
-        val languages = setOfNotNull(getLanguage(), arriving)
+        val on = getLanguage() != null || arriving != null
         endAttempt()
         setLanguage(null)
         // Without a language there is nothing to delete, and no reason to start the library.
-        if (languages.isNotEmpty()) engine()?.let { engine -> languages.forEach(engine::delete) }
+        if (on) engine()?.keepOnly(null)
         say(null)
     }
 
@@ -140,7 +148,10 @@ class InkController(
     private fun number(array: JSONArray, i: Int): Float = (array.get(i) as Number).toFloat().also { require(it.isFinite()) }
 
     companion object {
-        /** After this the download counts as failed: without a connection the library can wait for one forever. */
+        /**
+         * After this the user hears that it did not work: without a connection the library can wait for one forever.
+         * A slow download goes on, and the language is on once it is here.
+         */
         const val DOWNLOAD_WAIT_MS = 120_000L
         private val TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
     }
