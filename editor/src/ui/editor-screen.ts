@@ -1,6 +1,8 @@
 import type { SaveStateName } from "../bridge";
 import { closeFind, openFind } from "../editor/find";
 import { type DocKind, type PilcrowEditor, type ViewMode, createEditor } from "../editor/setup";
+import { type InkRange, composeInk, inkChange } from "../ink/block";
+import { type WritingPage, createWritingPage } from "../ink/page";
 import { renderCsv } from "../views/csv";
 import { type PageView, createPageView } from "../views/page";
 import { renderSvg } from "../views/svg";
@@ -32,6 +34,10 @@ export interface EditorScreenOptions {
   onRetry(): void;
   onDraftAnswer(restore: boolean): void;
   onOpenUrl(url: string): void;
+  /** Asks whether handwriting that is not in the note yet may be thrown away. */
+  onAskDiscard(discard: () => void): void;
+  /** A short message to the user. */
+  onSay(message: string): void;
   /** HTML only: asks native to serve this page. The answer comes to showPage with the same ref. */
   onPreparePage(ref: string, html: string): void;
 }
@@ -50,6 +56,8 @@ export interface EditorScreen {
   /** Says where the user is in the note, so that it opens there next time. */
   reportPosition(): void;
   find(): void;
+  /** Puts what is on the writing page in the note and closes the page. False when it was not open. */
+  finishWriting(): boolean;
   /** Closes the find bar. False when it was not open. */
   closeFind(): boolean;
   destroy(): void;
@@ -66,6 +74,12 @@ const STATE_TEXT: Record<Exclude<SaveStateName, "saved">, string> = {
   failed: "Not saved. Tap to retry",
   conflict: "Not saved",
 };
+
+/** A file over 5 MB opens read-only (TextCodec.MAX_BYTES), so handwriting stops well before that. */
+const INK_ROOM = 4.5 * 1024 * 1024;
+const NOTE_FULL = "This note is almost full. Start a new note for more handwriting.";
+/** The width of a page where the screen's is not known. */
+const PAGE_WIDTH = 384;
 
 const VIEW_NAME: Record<Exclude<DocKind, "markdown">, string> = { html: "page", svg: "picture", csv: "table" };
 
@@ -125,11 +139,67 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     top: opts.top,
     onChange: opts.onChange,
     onOpenUrl: opts.onOpenUrl,
+    ink: { edit: (range) => openWriting(range), toText: () => {} },
   });
   // Lets tests and the WebView inspector reach the editor from the DOM.
   (editor.view.dom as unknown as { pilcrowView: unknown }).pilcrowView = editor.view;
 
-  if (!opts.readOnly) el.append(createToolbar({ editor, formatting: markdown }));
+  if (!opts.readOnly) el.append(createToolbar({ editor, formatting: markdown, onHandwriting: () => openWriting(null) }));
+
+  // ---- Writing by hand ----
+  let writing: WritingPage | null = null;
+
+  /**
+   * Opens the page for a drawing, or for a new one. The note under it does not change until Done, which makes the whole
+   * drawing one step of its history. Native gets the note with the strokes in it all the while, as if they were typed,
+   * so that drafts and saving cover them.
+   */
+  const openWriting = (range: InkRange | null) => {
+    if (writing || opts.readOnly) return;
+    const { view } = editor;
+    closeFind(view);
+    editor.flush();
+    view.contentDOM.blur();
+    const { state } = view;
+    const text = state.doc.toString();
+    const rest = new TextEncoder().encode(text).length - (range?.data.length ?? 0);
+    if (!range && rest > INK_ROOM) return opts.onSay(NOTE_FULL);
+    let sent = false;
+    const under = [...el.children] as HTMLElement[];
+    const close = () => {
+      writing?.destroy();
+      writing?.el.remove();
+      writing = null;
+      for (const part of under) part.inert = false;
+    };
+    writing = createWritingPage({
+      drawing: range?.ink.drawing ?? null,
+      width: view.contentDOM.offsetWidth || PAGE_WIDTH,
+      room: (size) => rest + size <= INK_ROOM,
+      onChange(drawing) {
+        sent = true;
+        opts.onChange(composeInk(state, range, drawing));
+      },
+      onDone(drawing) {
+        close();
+        const change = inkChange(state, range, drawing);
+        if (change) {
+          view.dispatch(change);
+          editor.flush();
+        } else if (sent) {
+          opts.onChange(text);
+        }
+      },
+      onCancel() {
+        close();
+        if (sent) opts.onChange(text);
+      },
+      askDiscard: opts.onAskDiscard,
+      onFull: () => opts.onSay(NOTE_FULL),
+    });
+    for (const part of under) part.inert = true;
+    el.append(writing.el);
+  };
 
   // ---- The view of a file that is not Markdown ----
   const view = h("div", { class: "pc-view" });
@@ -197,7 +267,10 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
     showPage(ref, url, scripts) {
       if (page && viewing && ref === `p${pageRef}`) page.show(url, scripts);
     },
-    flushChanges: () => editor.flush(),
+    flushChanges() {
+      if (writing) writing.flush();
+      else editor.flush();
+    },
     reportPosition() {
       // A page, picture or table hides the text: there is no place in it to report, and the one noted before stays.
       if (viewing) return;
@@ -209,7 +282,16 @@ export function renderEditorScreen(opts: EditorScreenOptions): EditorScreen {
       if (viewing) setViewing(false);
       openFind(editor.view);
     },
+    finishWriting() {
+      if (!writing) return false;
+      writing.done();
+      return true;
+    },
     closeFind: () => closeFind(editor.view),
-    destroy: () => editor.destroy(),
+    destroy() {
+      writing?.flush();
+      writing?.destroy();
+      editor.destroy();
+    },
   };
 }

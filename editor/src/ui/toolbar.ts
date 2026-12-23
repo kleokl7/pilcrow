@@ -31,6 +31,7 @@ const FORMAT: Button[] = [
   { label: "Code", face: icon('<path d="M9 7.5L4.5 12 9 16.5M15 7.5l4.5 4.5-4.5 4.5"/>'), run: toggleCode },
   { label: "Strikethrough", face: "S", cls: "pc-tb-strike", run: toggleStrike },
 ];
+const HANDWRITING = icon('<path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.6 7l3.4 3.4M14 20h6"/>');
 const HISTORY: Button[] = [
   { label: "Undo", face: icon('<path d="M8 5L4 9l4 4"/><path d="M4.5 9H14a5 5 0 0 1 0 10h-3"/>'), run: undo },
   { label: "Redo", face: icon('<path d="M16 5l4 4-4 4"/><path d="M19.5 9H10a5 5 0 0 0 0 10h3"/>'), run: redo },
@@ -43,7 +44,7 @@ const HISTORY: Button[] = [
  * unseen at the top or where it was left, and a button would change a line that nobody is looking at. Undo and Redo
  * also show while reading once there is something to undo: a checkbox can be ticked without a cursor.
  */
-export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolean }): HTMLElement {
+export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolean; onHandwriting?: () => void }): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "pc-toolbar";
   bar.setAttribute("role", "toolbar");
@@ -67,7 +68,13 @@ export function createToolbar(opts: { editor: PilcrowEditor; formatting?: boolea
     return el;
   };
   const { view } = opts.editor;
-  const format = (opts.formatting ?? true) ? group(FORMAT, "pc-tb-scroll") : null;
+  const buttons = [...FORMAT];
+  const { onHandwriting } = opts;
+  if (onHandwriting) {
+    const after = buttons.findIndex((b) => b.run === toggleTaskItem) + 1;
+    buttons.splice(after, 0, { label: "Handwriting", face: HANDWRITING, run: () => (onHandwriting(), true) });
+  }
+  const format = (opts.formatting ?? true) ? group(buttons, "pc-tb-scroll") : null;
   group(HISTORY, "pc-tb-fixed");
   const [back, forward] = bar.querySelectorAll<HTMLButtonElement>(".pc-tb-fixed button");
   let editing = view.hasFocus;

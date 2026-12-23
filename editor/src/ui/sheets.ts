@@ -85,6 +85,15 @@ export function conflictQuestion(answer: (choice: "mine" | "theirs" | "copy") =>
   );
 }
 
+/** Cancel on the writing page, once something was written. */
+export function discardQuestion(on: { discard(): void; keep(): void }): HTMLElement {
+  const discard = h("button", { type: "button", class: "pc-btn quiet" }, "Discard");
+  discard.addEventListener("click", on.discard);
+  const keep = h("button", { type: "button", class: "pc-btn primary" }, "Keep writing");
+  keep.addEventListener("click", on.keep);
+  return h("div", { class: "pc-question" }, h("h2", {}, "Discard this handwriting?"), keep, discard);
+}
+
 /** A recent note that can no longer be opened: usually one that came from "Open with", once the app was closed. */
 export function lostNote(name: string, on: { find(): void; forget(): void }): HTMLElement {
   const find = h("button", { type: "button", class: "pc-btn primary" }, "Find it again");

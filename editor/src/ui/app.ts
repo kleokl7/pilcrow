@@ -6,7 +6,7 @@ import { outline } from "./outline";
 import { insertTemplate, templateList } from "./templates";
 import { type EditorScreen, renderEditorScreen } from "./editor-screen";
 import { type LibraryState, renderHome, sortLabels } from "./home";
-import { type Sheet, Sheets, conflictQuestion, draftList, draftText, lostNote, menu } from "./sheets";
+import { type Sheet, Sheets, conflictQuestion, discardQuestion, draftList, draftText, lostNote, menu } from "./sheets";
 
 /** How long a one-line notice stays on screen. */
 const NOTICE_MS = 4000;
@@ -162,6 +162,16 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
       onRetry: () => native.retrySave(),
       onDraftAnswer: (restore) => native.answerDraftOffer(restore),
       onOpenUrl: (url) => native.openUrl(url),
+      onAskDiscard: (discard) => {
+        const sheet = sheets.open(discardQuestion({
+          discard: () => {
+            sheet.close();
+            discard();
+          },
+          keep: () => sheet.close(),
+        }));
+      },
+      onSay: toast,
       onPreparePage: (ref, html) => native.preparePage(ref, html),
     });
     screen = current;
@@ -246,7 +256,7 @@ export function mountApp(root: HTMLElement, native: NativeApi): void {
         if (top) {
           if (top.dismissable) top.close();
         } else if (screen) {
-          if (!screen.closeFind()) closeDocument();
+          if (!screen.finishWriting() && !screen.closeFind()) closeDocument();
         } else if (!home?.clearSearch()) {
           native.exitApp();
         }
