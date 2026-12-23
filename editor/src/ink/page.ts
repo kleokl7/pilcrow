@@ -37,7 +37,7 @@ const REST_MS = 500;
 /** A second finger this soon after the first means both came to scroll. */
 const PINCH_MS = 220;
 /** Distance between the ruled lines, and from the top to the first. */
-const RULE = 40;
+export const RULE = 40;
 const ERASER = 9;
 /** Points closer together than this say nothing new. */
 const NEAR = 0.6;

@@ -1,5 +1,6 @@
 import type { DraftRow } from "../bridge";
 import { foldInk } from "../ink/format";
+import { languageChoices, pickLanguage } from "../ink/languages";
 import { displayName, h } from "./dom";
 import { type Icon, icon } from "./icons";
 import { noteRow } from "./home";
@@ -92,6 +93,59 @@ export function discardQuestion(on: { discard(): void; keep(): void }): HTMLElem
   const keep = h("button", { type: "button", class: "pc-btn primary" }, "Keep writing");
   keep.addEventListener("click", on.keep);
   return h("div", { class: "pc-question" }, h("h2", {}, "Discard this handwriting?"), keep, discard);
+}
+
+export interface LanguageSheet {
+  el: HTMLElement;
+  /** The download has begun. */
+  busy(): void;
+  failed(message: string): void;
+}
+
+/**
+ * The language in which handwriting is turned into text. While that is off (`current` is null) this is also where the
+ * user learns what is downloaded and what Google gets, and agrees to it or not.
+ */
+export function languageSheet(current: string | null, on: { start(language: string): void; off(): void; close(): void }): LanguageSheet {
+  const chosen = current ?? pickLanguage(navigator.languages);
+  const select = h("select", {}, ...languageChoices(chosen).map(([tag, name]) => h("option", { value: tag }, name)));
+  select.value = chosen;
+  const start = h("button", { type: "button", class: "pc-btn primary" });
+  start.addEventListener("click", () => on.start(select.value));
+  const second = h("button", { type: "button", class: "pc-btn quiet" }, current ? "Turn off" : "Not now");
+  second.addEventListener("click", current ? on.off : on.close);
+  const alert = h("p", { class: "pc-alert", role: "alert" });
+  const idle = () => {
+    start.textContent = current ? "Download this language" : "Download and continue";
+    // The language that is here already needs no download.
+    start.disabled = select.value === current;
+    select.disabled = false;
+  };
+  select.addEventListener("change", idle);
+  idle();
+  const small = (text: string) => h("p", { class: "pc-question-more" }, text);
+  const download = "is downloaded once, about 20 MB. After that this works without a connection.";
+  return {
+    el: h("div", { class: "pc-question pc-language" },
+      h("h2", {}, current ? "Handwriting language" : "Turn handwriting into text"),
+      current ? null : h("p", {}, "Pilcrow uses Google’s ML Kit to read your handwriting on this phone. Your handwriting and the text are not sent to Google."),
+      h("label", { class: "pc-field" }, h("span", {}, "Language"), select),
+      ...(current
+        ? [small(`A new language ${download} It takes the place of the one you have.`),
+          small("Turning this off deletes the language from this phone. Usage statistics that ML Kit has already collected may still be sent to Google.")]
+        : [small(`The language ${download}`),
+          small("Google does get usage statistics from ML Kit: your phone model and Android version, the app’s name and version, an ID for this installation, the language, and how the reading goes (speed, sizes, errors). You can turn this off in the note’s More menu. Statistics collected until then may still be sent.")]),
+      alert, start, second),
+    busy() {
+      alert.textContent = "";
+      start.textContent = "Downloading…";
+      start.disabled = select.disabled = true;
+    },
+    failed(message) {
+      idle();
+      alert.textContent = message;
+    },
+  };
 }
 
 /** A recent note that can no longer be opened: usually one that came from "Open with", once the app was closed. */

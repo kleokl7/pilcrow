@@ -27,6 +27,7 @@ const paths = {
   daily: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
   meeting: '<path d="M4 17c-1.5-1.5-2-3.5-2-5.5 0-4.5 4-8 10-8s10 3.5 10 8-4 8-10 8c-1.5 0-3-.2-4-.6L3 21l1-4Z"/><path d="M8 10h8m-8 3.5h5"/>',
   checklist: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7.5 12 3 3 6-6"/>',
+  pen: '<path d="M4 20l1.2-4.6L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.6 7l3.4 3.4M14 20h6"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>',
 };
 
