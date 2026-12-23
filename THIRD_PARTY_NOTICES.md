@@ -10,6 +10,8 @@ repository also contains the following work by other people. Each keeps its own 
 | [Atkinson Hyperlegible Next and Mono](https://www.brailleinstitute.org/freefont/), packaged by [Fontsource](https://fontsource.org/) | the typefaces | SIL Open Font License 1.1 |
 | [Fraunces](https://fraunces.undercase.xyz/), packaged by [Fontsource](https://fontsource.org/) | headings and wordmark | SIL Open Font License 1.1 |
 | [AndroidX](https://developer.android.com/jetpack/androidx) (`core`, `activity`, `webkit`) | Android support libraries | Apache License 2.0 |
+| [ML Kit Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition) (`com.google.mlkit:digital-ink-recognition`), with the Google Play services, Firebase and data transport libraries it needs | turning handwriting into text, once the user turns it on | not open source: [ML Kit terms](https://developers.google.com/ml-kit/terms) and, for Google Play services, the [Android SDK licence](https://developer.android.com/studio/terms.html). The work by others inside it is listed in `third_party_licenses.txt` in the published library |
+| [AndroidX](https://developer.android.com/jetpack/androidx) libraries that ML Kit needs (`work`, `room`, `appcompat` and others) | downloading a language in the background | Apache License 2.0 |
 | [Kotlin standard library](https://kotlinlang.org/) | the language runtime | Apache License 2.0 |
 
 The full licence texts ship with each package: under `editor/node_modules/<package>/LICENSE`
